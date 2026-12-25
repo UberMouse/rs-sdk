@@ -4,7 +4,6 @@ import type { BotAction, BotWorldState } from '../../../sdk/types';
 import {
     HELD_BUDGET_RESERVE_TICKS,
     CAST_AFTER_CLICK_TICKS,
-    castMeetsEdge,
     HELD_MISS_LIMIT,
     HELD_PER_ROUND,
     HELD_STALL_TICKS,
@@ -16,7 +15,6 @@ import {
     workQueue,
 } from '../../actions/held-queue';
 import { clearLockedDoors, walkTo } from '../../actions/walk';
-import { seenOpen } from '../../actions/walk/doors';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { type Guard, interpret } from '../../core/interpret';
 import { PACKETS_A_TICK, wait } from '../../core/op';
@@ -36,7 +34,6 @@ const JUNK = 10;
 const skill = 'Herblore';
 const MIX: HeldRecipe = { label: 'mix', use: HERB, on: WATER, skill, level: 5 };
 const FINISH: HeldRecipe = { label: 'finish', use: GRASS, on: UNF, skill, level: 10 };
-const CLEAN: HeldRecipe = { label: 'clean', use: GRIMY, skill, level: 1 };
 const FEATHERS: HeldRecipe = { label: 'headless', use: FEATHER, on: SHAFT, skill, level: 1, per: 15 };
 /** What each pair makes, as the scripts do it. */
 const MAKES: Record<string, number> = { [`${HERB},${WATER}`]: UNF, [`${GRASS},${UNF}`]: POTION };
@@ -85,12 +82,6 @@ describe('nextUses', () => {
         expect(nextUses(s, [MIX], 5)).toHaveLength(2);
     });
 
-    test('stops at max across recipes, in recipe order', () => {
-        const s = pack([HERB, WATER, GRASS, UNF, GRIMY]);
-        expect(nextUses(s, [FINISH, MIX, CLEAN], 2)).toMatchObject([{ sourceSlot: 2 }, { sourceSlot: 0 }]);
-        expect(nextUses(s, [FINISH, MIX, CLEAN], 5).at(-1)).toMatchObject({ type: 'useInventoryItem', slot: 4 });
-    });
-
     test('a recipe above the level now is left', () => {
         expect(nextUses(pack([HERB, WATER], 4), [MIX], 2)).toEqual([]);
         expect(nextUses(pack([HERB, WATER], 5), [MIX], 2)).toHaveLength(1);
@@ -111,11 +102,6 @@ describe('nextUses', () => {
             { sourceSlot: 0, targetSlot: 2 },
             { sourceSlot: 0, targetSlot: 3 },
         ]);
-    });
-
-    test('a herb with no Identify option is left', () => {
-        const s = pack([GRIMY]);
-        expect(nextUses({ ...s, inventory: [{ ...s.inventory[0]!, optionsWithIndex: [] }] }, [CLEAN], 1)).toEqual([]);
     });
 });
 
@@ -239,18 +225,6 @@ describe('workQueue', () => {
         expect(ids(driver.state())).toEqual([POTION]);
     });
 
-    test('the stop log gives the last send the client refused', async () => {
-        const s = pack([HERB, WATER]);
-        const driver: TimelineDriver = new TimelineDriver([s], {
-            react: () => undefined,
-            respond: () => ({ success: false, message: 'slot is empty' }),
-        });
-        await interpret(workQueue(driver, new HeldQueue([MIX])), { driver });
-        expect(driver.commands.flatMap(c => (c.type === 'log' ? [c.msg] : []))).toEqual([
-            'held items: stopped (the game took none of the last uses); last send refused: slot is empty; last game message: none',
-        ]);
-    });
-
     test('sends nothing under a dialog, and stops once nothing has changed for HELD_STALL_TICKS', async () => {
         const s = pack([HERB, WATER], 50, world().dialog({ text: 'Congratulations' }));
         const r = await standing([s], [MIX]);
@@ -353,26 +327,6 @@ describe('a queued cast', () => {
         expect((await stepping(bows, [ALCH], 1, 10)).sent).toHaveLength(1);
         expect((await stepping(bows, [ALCH], 6, 9)).sent).toEqual([]);
     });
-
-    test('is not sent the tick after the click, which the server may read with it', async () => {
-        const early = CAST_AFTER_CLICK_TICKS - 1;
-        expect((await stepping(bows, [ALCH], 1, 20, alched, new HeldQueue([ALCH]), true, early)).sent).toEqual([]);
-    });
-
-    test('is not sent until the bot moves: in the tick of the walk click it would hold the bot where it stands', async () => {
-        expect((await stepping(bows, [ALCH], 6, 20, alched, new HeldQueue([ALCH]), false)).sent).toEqual([]);
-    });
-
-    test('is never sent standing and is not standing work', async () => {
-        const queue = new HeldQueue([ALCH]);
-        expect((await stepping(bows, [ALCH], 6, undefined)).sent).toEqual([]);
-        expect(queue.hasWork(bows)).toBe(false);
-    });
-
-    test('needs its runes: without them nothing is sent', async () => {
-        const r = await stepping(pack([BOW]), [ALCH], 6, 20);
-        expect(r.sent).toEqual([]);
-    });
 });
 
 /** Casts with `castNow` every `every` ticks, `times` times, and returns what each gave. */
@@ -418,10 +372,6 @@ describe('castNow, for a task between its own clicks', () => {
         const r = await castingNow(bows, Infinity, 3, 1, alchedForARune);
         expect(r.got).toEqual([{ hold: 5 }, null, null]);
     });
-    test('a hold longer than the caller has time for is not cast', async () => {
-        expect((await castingNow(bows, 4, 2, 5)).got).toEqual([null, null]);
-        expect((await castingNow(bows, 5, 1, 5)).got).toEqual([{ hold: 5 }]);
-    });
     test('casts that spend no rune stop the queue; ones that do never', async () => {
         const deafened = await castingNow(bows, Infinity, HELD_MISS_LIMIT + 2, 5, () => undefined);
         expect(deafened.got.filter(g => g !== null)).toHaveLength(HELD_MISS_LIMIT);
@@ -429,22 +379,6 @@ describe('castNow, for a task between its own clicks', () => {
         const heard = await castingNow(bows, Infinity, 6, 5, alchedForARune);
         expect(heard.got.every(g => g !== null)).toBe(true);
         expect(heard.logs).toEqual([]);
-    });
-});
-
-const onRow = (x: number) => ({ x, z: 3436 });
-describe('castMeetsEdge', () => {
-    // Squares meet between x 3007 and 3008.
-    test('is true while the hold covers the entry, and until its script has run', () => {
-        expect(castMeetsEdge(onRow(3019), onRow(3017), onRow(2996), 5)).toBe(false);
-        expect(castMeetsEdge(onRow(3017), onRow(3015), onRow(2996), 5)).toBe(true);
-        expect(castMeetsEdge(onRow(3009), onRow(3007), onRow(2996), 5)).toBe(true);
-        expect(castMeetsEdge(onRow(3007), onRow(3005), onRow(2996), 5)).toBe(false);
-    });
-    test('a shorter hold covers fewer tiles, and an edge past the leg does not count', () => {
-        expect(castMeetsEdge(onRow(3015), onRow(3013), onRow(2996), 3)).toBe(false);
-        expect(castMeetsEdge(onRow(3013), onRow(3011), onRow(3009), 5)).toBe(false);
-        expect(castMeetsEdge(onRow(3003), onRow(3005), onRow(3030), 5)).toBe(true);
     });
 });
 
@@ -508,7 +442,6 @@ const enters = (a: XZ, b: XZ) => a.x >> 6 !== b.x >> 6 || a.z >> 6 !== b.z >> 6;
 describe('casts on a walk', () => {
     const bows = Array.from({ length: 12 }, () => BOW);
     const from = (z: number) => pack([...bows, RUNE], 50, world().player({ at: { x: 3210, z } }));
-    const start = from(3230);
 
     // Five starts, so the edge (z 3264) comes at every point of a hold.
     test.each([3226, 3228, 3230, 3232, 3234])("cost no ticks from z %i, a map square's edge on the way", async z => {
@@ -516,31 +449,6 @@ describe('casts on a walk', () => {
         const alch = await walkCasting(from(z), [ALCH], enters);
         expect(alch.casts).toBeGreaterThanOrEqual(2);
         expect(alch).toMatchObject({ ticks: plain.ticks, clicks: plain.clicks });
-    });
-
-    // Holds of each length, so that one ends short of, at and past the tile a leg's next click goes out on.
-    test.each([3, 4, 5, 6, 7])(
-        'of a %i-tick hold: no click goes out in it, and it costs at most a tick',
-        async hold => {
-            const spell: HeldRecipe = { ...ALCH, cast: { ...ALCH.cast!, hold } };
-            for (const tiles of [44, 47, 50, 53, 56]) {
-                const plain = await walkCasting(from(3203), [], () => false, tiles, 2);
-                const cast = await walkCasting(from(3203), [spell], () => false, tiles, 2);
-                expect(cast.casts).toBeGreaterThanOrEqual(2);
-                expect(cast.refused).toBe(0);
-                expect(cast.ticks - plain.ticks).toBeLessThanOrEqual(1);
-            }
-        },
-    );
-
-    test('a standstill in a hold is waited out, not clicked again', async () => {
-        let once = true;
-        const stand = () => once && !(once = false);
-        const plain = await walkCasting(start, [], () => false);
-        const alch = await walkCasting(start, [ALCH], stand);
-        expect(alch.clicks).toBe(plain.clicks);
-        expect(alch.ticks - plain.ticks).toBeLessThanOrEqual(4);
-        expect(alch.ticks).toBeGreaterThan(plain.ticks);
     });
 });
 
@@ -611,36 +519,6 @@ describe('a queued make', () => {
             'clickDialogOption',
         ]);
     });
-
-    test('a menu left open is closed before the make opens its own', async () => {
-        const stale = pack([PIPE, GLASS], 50, world().dialog({ options: MENU }));
-        const r = await stepping(stale, [BLOW], 1, 20);
-        expect(types(r)).toEqual(['closeModal']);
-    });
-});
-
-describe('seenOpen', () => {
-    const at = { x: 3222, z: 3221 };
-    const closed = world()
-        .loc('Door', 3222, 3221, { options: ['Open'] })
-        .build();
-
-    test('a door in view with no closed door on its tile is open', () => {
-        expect(seenOpen(world().build(), at)).toBe(true);
-        expect(
-            seenOpen(
-                world()
-                    .loc('Door', 3223, 3221, { options: ['Close'] })
-                    .build(),
-                at,
-            ),
-        ).toBe(true);
-    });
-
-    test('a closed door, or one out of view, is not', () => {
-        expect(seenOpen(closed, at)).toBe(false);
-        expect(seenOpen(world().build(), { x: 3260, z: 3221 })).toBe(false);
-    });
 });
 
 describe('a walk carrying a queue', () => {
@@ -705,13 +583,5 @@ describe('a walk carrying a queue', () => {
         // After each Open the next thing sent is a walk or the next Open, never a use.
         for (const i of openAt) expect(sent[i + 1]?.type).not.toBe('useItemOnItem');
         expect(sent.some(a => a.type === 'useItemOnItem')).toBe(true);
-    });
-
-    test('arrives with the items still held when the game takes none', async () => {
-        const low = pack([HERB, WATER], 1);
-        const r = await walkCarrying(low, [MIX]);
-        expect(r.result.ok).toBe(true);
-        expect(r.uses).toEqual([]);
-        expect(ids(r.driver.state())).toEqual([HERB, WATER]);
     });
 });

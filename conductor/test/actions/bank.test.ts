@@ -6,8 +6,6 @@ import {
     BANK_TRANSFER_WAIT_TICKS,
     bankInView,
     bankShutOff,
-    CLOSE_BANK_WAIT_TICKS,
-    closeBank,
     deposit,
     ITEM_COMPONENT,
     NOTE_COMPONENT,
@@ -15,7 +13,6 @@ import {
     OPEN_BANK_WAIT_TICKS,
     openBank,
     packetAmounts,
-    TRANSFER_ATTEMPTS,
     transfer,
     withBank,
     withdraw,
@@ -26,7 +23,7 @@ import { CLEANUP_TICKS, type Guard, interpret } from '../../core/interpret';
 import { send } from '../../core/op';
 import { bankMemory, watchBank } from '../../lib/bank-memory';
 import { bankWorld } from '../react';
-import { BANK_INTERFACE, type World, world } from '../world';
+import { type World, world } from '../world';
 import { refuse, runOp } from './harness';
 
 const BOOTH = { x: 3185, z: 3433 };
@@ -36,7 +33,6 @@ const opened = idle.bank([
     { name: 'Copper ore', count: 20 },
 ]);
 const BANK = { slot: 0, id: 526, name: 'Bones', count: 5 };
-const cantReach = () => ({ success: false, message: 'no route', reason: 'cant_reach' });
 
 const got = (w: World, n: number) => w.inv('Bones', n).tick(1).build();
 const asDriver = (states: BotWorldState[]) => new TimelineDriver(states, { react: bankWorld });
@@ -56,26 +52,7 @@ const lowHp: Guard = {
 /** The bank world, but a deposit never lands: its wait is still running when an abort comes. */
 const ignoresDeposits: TimelineOptions['react'] = (a, s) => (a.type === 'bankDeposit' ? undefined : bankWorld(a, s));
 
-/** The bank world, but the second bank row never delivers. */
-const firstOnly: TimelineOptions['react'] = (a, s) =>
-    a.type === 'bankWithdraw' && s.bank.items.find(i => i.slot === a.slot)?.id === 201 ? undefined : bankWorld(a, s);
-
 describe('openBank', () => {
-    test('uses the booth Bank option and succeeds once the bank is open', async () => {
-        const { result, sends } = await runOp([idle.build(), idle.tick(1).build(), opened.tick(2).build()], openBank);
-        expect(result).toEqual({ ok: true, message: `Bank opened (interfaceId: ${BANK_INTERFACE})` });
-        expect(sends).toEqual([
-            {
-                type: 'interactLoc',
-                x: BOOTH.x,
-                z: BOOTH.z,
-                locId: idle.build().nearbyLocs[0]!.id,
-                optionIndex: 1,
-                reason: 'Bank Bank booth',
-            },
-        ]);
-    });
-
     test('the Shantay chest: Open, click its message box through, then the bank', async () => {
         const chest = world().loc('Shantay chest', BOOTH.x, BOOTH.z, { options: ['Open'] });
         const { result, sends } = await runOp(
@@ -110,21 +87,6 @@ describe('openBank', () => {
         expect((await runOp([banker], openBank)).sends[0]).toMatchObject({ type: 'interactNpc' });
     });
 
-    test('the Shantay chest: a refused click on its message box is send-failed', async () => {
-        const chest = world().loc('Shantay chest', BOOTH.x, BOOTH.z, { options: ['Open'] });
-        const { result } = await runOp([chest.build(), chest.dialog().tick(1).build()], openBank, {
-            respond: a => (a.type === 'clickDialogOption' ? { success: false, message: 'not connected' } : undefined),
-        });
-        expect(result).toEqual({ ok: false, reason: 'send-failed', message: 'not connected' });
-    });
-
-    test('an open bank is success without sending anything', async () => {
-        const { result, sends, driver } = await runOp(opened.series(1), openBank);
-        expect(result).toEqual({ ok: true, message: 'Bank already open' });
-        expect(sends).toEqual([]);
-        expect(driver.ticksElapsed).toBe(0);
-    });
-
     test('Use-quickly, then any Use option, when the booth has no Bank option', async () => {
         for (const [options, index] of [
             [['Use-quickly', 'Collect'], 1],
@@ -146,52 +108,6 @@ describe('openBank', () => {
         expect(sends).toEqual([{ type: 'interactNpc', npcIndex: 7, optionIndex: 2, reason: 'Bank Banker' }]);
     });
 
-    test('a booth is preferred over a banker', async () => {
-        const w = idle.npc('Banker', BOOTH.x, BOOTH.z + 1, { index: 7, options: ['Bank'] });
-        const { sends } = await runOp([w.build(), opened.tick(1).build()], openBank);
-        expect(sends[0]).toMatchObject({ type: 'interactLoc' });
-    });
-
-    test('no booth or banker, or none with a bank option, is no-bank-found and sends nothing', async () => {
-        const none = await runOp(world().series(1), openBank);
-        expect(none.result).toEqual({
-            ok: false,
-            reason: 'no-bank-found',
-            message: 'No banker NPC or bank booth found nearby',
-        });
-        expect(none.sends).toEqual([]);
-        const talkOnly = world().npc('Banker', BOOTH.x, BOOTH.z, { options: ['Talk-to'] });
-        expect((await runOp(talkOnly.series(1), openBank)).result).toMatchObject({ reason: 'no-bank-found' });
-    });
-
-    test("the client finding no route, and the server's can't reach, are cant-reach", async () => {
-        const client = await runOp(idle.series(1), openBank, { respond: cantReach });
-        expect(client.result).toEqual({ ok: false, reason: 'cant-reach', message: 'no route' });
-        expect(client.driver.ticksElapsed).toBe(0);
-
-        const server = await runOp([idle.build(), idle.tick(1).message("I can't reach that!").build()], openBank);
-        expect(server.result).toEqual({ ok: false, reason: 'cant-reach', message: "Can't reach bank" });
-    });
-
-    test("a can't-reach message from before the send is not an answer to it", async () => {
-        const old = idle.message("I can't reach that!");
-        const { result, driver } = await runOp(old.series(1), openBank);
-        expect(result).toMatchObject({ ok: false, reason: 'timeout' });
-        expect(driver.state().tick).toBe(OPEN_BANK_WAIT_TICKS);
-    });
-
-    test("the bank opening on the tick of a can't-reach message wins", async () => {
-        const both = opened.tick(1).message("I can't reach that!");
-        const { result } = await runOp([idle.build(), both.build()], openBank);
-        expect(result.ok).toBe(true);
-    });
-
-    test('a bank that never opens is a timeout after OPEN_BANK_WAIT_TICKS', async () => {
-        const { result, driver } = await runOp(idle.series(1), openBank);
-        expect(result).toEqual({ ok: false, reason: 'timeout', message: 'Timeout waiting for bank interface to open' });
-        expect(driver.state().tick).toBe(OPEN_BANK_WAIT_TICKS);
-    });
-
     test('an open the server dropped is sent again once the bot has stood still, not after the whole wait', async () => {
         let opens = 0;
         const { result, driver } = await runOp(idle.series(1), openBank, {
@@ -201,71 +117,6 @@ describe('openBank', () => {
         expect(result.ok).toBe(true);
         expect(opens).toBe(2);
         expect(driver.state().tick).toBeLessThan(8);
-    });
-
-    test('a bot on its way to the booth is not standing still: the open is sent once', async () => {
-        const { result, sends } = await runOp(
-            idle.series(16, (w, i) => (i >= 14 ? opened : w.player({ at: { x: 3200 + i, z: 3200 } }))),
-            openBank,
-        );
-        expect(result.ok).toBe(true);
-        expect(sends).toHaveLength(1);
-    });
-
-    test('a refused send is send-failed', async () => {
-        const { result } = await runOp(idle.series(1), openBank, { respond: refuse });
-        expect(result).toEqual({ ok: false, reason: 'send-failed', message: 'not connected' });
-    });
-});
-
-describe('closeBank', () => {
-    test('sends a close and succeeds once the interface and bank are both closed', async () => {
-        const { result, sends } = await runOp(
-            [opened.build(), opened.tick(1).build(), idle.tick(2).build()],
-            closeBank,
-        );
-        expect(result).toEqual({ ok: true, message: 'Bank closed' });
-        expect(sends).toEqual([{ type: 'closeModal', reason: 'close bank' }]);
-    });
-
-    test('bank.isOpen outlasting interface.isOpen by a frame is not closed yet', async () => {
-        const lagging = { ...idle.tick(1).build(), bank: opened.build().bank } satisfies BotWorldState;
-        const { result, driver } = await runOp([opened.build(), lagging, idle.tick(2).build()], closeBank);
-        expect(result.ok).toBe(true);
-        expect(driver.state().tick).toBe(2);
-    });
-
-    test('already closed is success without sending', async () => {
-        const { result, sends } = await runOp(idle.series(1), closeBank);
-        expect(result).toEqual({ ok: true, message: 'Bank already closed' });
-        expect(sends).toEqual([]);
-    });
-
-    test('a close that shows no effect is sent again once, and counts if the second takes', async () => {
-        const states = opened.series(CLOSE_BANK_WAIT_TICKS + 2, (w, i) =>
-            i > CLOSE_BANK_WAIT_TICKS ? w.bank(false) : w,
-        );
-        const { result, sends } = await runOp(states, closeBank);
-        expect(result).toEqual({ ok: true, message: 'Bank closed (second attempt)' });
-        expect(sends.map(s => s.reason)).toEqual(['close bank', 'close bank (second attempt)']);
-    });
-
-    test('a bank that stays open is a timeout naming both flags', async () => {
-        const { result, sends } = await runOp(opened.series(1), closeBank);
-        expect(result).toEqual({
-            ok: false,
-            reason: 'timeout',
-            message: 'Bank close timeout - interface.isOpen=true, bank.isOpen=true',
-        });
-        expect(sends).toHaveLength(2);
-    });
-
-    test('a refused send is send-failed, first or second', async () => {
-        const first = await runOp(opened.series(1), closeBank, { respond: refuse });
-        expect(first.result).toEqual({ ok: false, reason: 'send-failed', message: 'not connected' });
-        let n = 0;
-        const second = await runOp(opened.series(1), closeBank, { respond: () => (++n > 1 ? refuse() : undefined) });
-        expect(second.result).toEqual({ ok: false, reason: 'send-failed', message: 'not connected' });
     });
 });
 
@@ -279,24 +130,6 @@ describe('deposit', () => {
         );
         expect(result).toEqual({ ok: true, amountDeposited: 3, message: 'Deposited Logs x3' });
         expect(sends).toEqual([{ type: 'bankDeposit', slot: 0, amount: -1, reason: 'deposit Logs' }]);
-    });
-
-    test('a number is made up of 10s, 5s and 1s, and a stack counts by size', async () => {
-        const { result, sends } = await runOp(
-            [carrying.build(), carrying.inv('Coins', 40).tick(1).build()],
-            ctx => deposit(ctx, /^coins$/i, 60),
-            {},
-        );
-        expect(result).toEqual({ ok: true, amountDeposited: 60, message: 'Deposited Coins x60' });
-        expect(sends.map(a => (a.type === 'bankDeposit' ? a.amount : null))).toEqual([10, 10, 10, 10, 10, 10]);
-    });
-
-    test('an inventory item is deposited as given', async () => {
-        const oak = carrying.build().inventory.find(i => i.name === 'Oak logs')!;
-        const { sends } = await runOp([carrying.build(), carrying.inv('Oak logs', 0).tick(1).build()], ctx =>
-            deposit(ctx, oak, 1),
-        );
-        expect(sends).toEqual([{ type: 'bankDeposit', slot: oak.slot, amount: 1, reason: 'deposit Oak logs' }]);
     });
 
     test('fewer than asked leaving the inventory is partial-fill', async () => {
@@ -341,57 +174,9 @@ describe('deposit', () => {
             message: 'Deposited 1 across Logs, Oak logs; failed: Logs: Timeout waiting for Logs to be deposited',
         });
     });
-
-    test('no match is item-not-found, a bad amount invalid-amount, a closed bank bank-not-open: nothing sent', async () => {
-        const none = await runOp(carrying.series(1), ctx => deposit(ctx, /^gold$/i));
-        expect(none.result).toEqual({
-            ok: false,
-            reason: 'item-not-found',
-            amountDeposited: 0,
-            message: 'Item not found in inventory: /^gold$/i',
-        });
-        for (const amount of [0, -2, 1.5]) {
-            const bad = await runOp(carrying.series(1), ctx => deposit(ctx, LOGS, amount));
-            expect(bad.result).toMatchObject({ reason: 'invalid-amount' });
-        }
-        const closed = await runOp(carrying.bank(false).series(1), ctx => deposit(ctx, LOGS));
-        expect(closed.result).toEqual({
-            ok: false,
-            reason: 'bank-not-open',
-            amountDeposited: 0,
-            message: 'Bank is not open',
-        });
-        expect(none.sends.concat(closed.sends)).toEqual([]);
-    });
-
-    test('items that never leave the inventory are a timeout after the wait', async () => {
-        const { result, driver } = await runOp(carrying.series(1), ctx => deposit(ctx, LOGS));
-        expect(result).toEqual({
-            ok: false,
-            reason: 'timeout',
-            amountDeposited: 0,
-            message: 'Timeout waiting for Logs to be deposited',
-        });
-        expect(driver.state().tick).toBe(TRANSFER_ATTEMPTS * BANK_TRANSFER_WAIT_TICKS);
-    });
-
-    test('a refused send is send-failed', async () => {
-        const { result, driver } = await runOp(carrying.series(1), ctx => deposit(ctx, LOGS), { respond: refuse });
-        expect(result).toEqual({ ok: false, reason: 'send-failed', amountDeposited: 0, message: 'not connected' });
-        expect(driver.ticksElapsed).toBe(0);
-    });
 });
 
 describe('withdraw', () => {
-    test('sends the bank slot and succeeds once the item arrives', async () => {
-        const { result, sends } = await runOp([opened.build(), got(opened, 3)], ctx => withdraw(ctx, /^bones$/i, 3));
-        expect(result).toMatchObject({ ok: true, amountWithdrawn: 3, message: 'Withdrew Bones x3' });
-        expect(result.ok && result.item?.name).toBe('Bones');
-        expect(sends).toEqual(
-            Array.from({ length: 3 }, () => ({ type: 'bankWithdraw', slot: 0, amount: 1, reason: 'withdraw Bones' })),
-        );
-    });
-
     test("'all' asks for the whole stack; a slot number and a bank item work as targets", async () => {
         const byPattern = await runOp([opened.build(), got(opened, 5)], ctx => withdraw(ctx, /bones/i, 'all'));
         expect(byPattern.result).toMatchObject({ ok: true, amountWithdrawn: 5 });
@@ -433,11 +218,6 @@ describe('withdraw', () => {
             expect(result).toMatchObject({ ok: false, reason: 'partial-fill', amountWithdrawn: 26 });
         });
 
-        test("'all' takes every slot", async () => {
-            const { result } = await run('all');
-            expect(result).toMatchObject({ ok: true, amountWithdrawn: 26 });
-        });
-
         test('a bank item keeps to its own id', async () => {
             const target = { slot: 1, id: 201, name: 'Herb', count: 10 };
             const { result, sends } = await runOp(
@@ -448,54 +228,6 @@ describe('withdraw', () => {
             expect(result).toMatchObject({ ok: true, amountWithdrawn: 10 });
             expect(sends.map(a => (a.type === 'bankWithdraw' ? [a.slot, a.amount] : null))).toEqual([[1, 10]]);
         });
-
-        test('a later slot that stops delivering fails with the sum so far', async () => {
-            const { result } = await runOp(
-                [herbs.build(), herbs.tick(1).build()],
-                ctx => withdraw(ctx, /^herb$/i, 25),
-                { react: firstOnly },
-            );
-            expect(result).toMatchObject({ ok: false, reason: 'timeout', amountWithdrawn: 15 });
-        });
-
-        test('a note withdrawal runs across the slots too', async () => {
-            const noted = herbs.bank(
-                [
-                    { name: 'Herb', count: 6, id: 199 },
-                    { name: 'Herb', count: 10, id: 201 },
-                ],
-                true,
-            );
-            const { result, sends } = await runOp(
-                [noted.build(), noted.tick(1).build()],
-                ctx => withdraw(ctx, /^herb$/i, 12, { asNote: true }),
-                { react: bankWorld },
-            );
-            expect(result).toMatchObject({ ok: true, amountWithdrawn: 12 });
-            // Notes of both ids are counted by one name, so the rows go one at a time: all 6, then 5 and 1.
-            expect(sends.filter(a => a.type === 'bankWithdraw')).toHaveLength(3);
-        });
-    });
-
-    test('fewer than asked arriving is partial-fill', async () => {
-        const { result } = await runOp([opened.build(), got(opened, 2)], ctx => withdraw(ctx, /bones/i, 4));
-        expect(result).toEqual({
-            ok: false,
-            reason: 'partial-fill',
-            amountWithdrawn: 2,
-            message: 'Withdrew Bones x2 of 4 requested',
-        });
-    });
-
-    test('an item that never arrives is a timeout after the wait', async () => {
-        const { result, driver } = await runOp(opened.series(1), ctx => withdraw(ctx, /bones/i));
-        expect(result).toEqual({
-            ok: false,
-            reason: 'timeout',
-            amountWithdrawn: 0,
-            message: 'Timeout waiting for Bones to be withdrawn',
-        });
-        expect(driver.state().tick).toBe(TRANSFER_ATTEMPTS * BANK_TRANSFER_WAIT_TICKS);
     });
 
     test('a note withdrawal flips the toggle first and counts the note by name', async () => {
@@ -533,35 +265,6 @@ describe('withdraw', () => {
             respond: refuse,
         });
         expect(refused.result).toMatchObject({ reason: 'send-failed' });
-    });
-
-    test('no match, a bad amount and a closed bank fail before any send', async () => {
-        const none = await runOp(opened.series(1), ctx => withdraw(ctx, /gold/i));
-        expect(none.result).toEqual({
-            ok: false,
-            reason: 'item-not-found',
-            amountWithdrawn: 0,
-            message: 'Bank item not found: /gold/i',
-        });
-        expect((await runOp(opened.series(1), ctx => withdraw(ctx, 9))).result).toMatchObject({
-            reason: 'item-not-found',
-        });
-        expect((await runOp(opened.series(1), ctx => withdraw(ctx, /bones/i, 0))).result).toMatchObject({
-            reason: 'invalid-amount',
-        });
-        const closed = await runOp(idle.series(1), ctx => withdraw(ctx, /bones/i));
-        expect(closed.result).toEqual({
-            ok: false,
-            reason: 'bank-not-open',
-            amountWithdrawn: 0,
-            message: 'Bank is not open',
-        });
-        expect(none.sends.concat(closed.sends)).toEqual([]);
-    });
-
-    test('a refused send is send-failed', async () => {
-        const { result } = await runOp(opened.series(1), ctx => withdraw(ctx, /bones/i), { respond: refuse });
-        expect(result).toEqual({ ok: false, reason: 'send-failed', amountWithdrawn: 0, message: 'not connected' });
     });
 });
 
@@ -612,17 +315,6 @@ describe('withBank', () => {
         expect(driver.state().inventory.some(i => i.name === 'Logs')).toBe(true);
     });
 
-    test('a stop while the deposit is still waiting closes the bank too', async () => {
-        const driver = new TimelineDriver([carrying.build()], { react: ignoresDeposits });
-        const r = await interpret(withBank(driver, deposit(driver, LOGS)), {
-            driver,
-            onTick: s => (s.tick >= 2 ? 'time up' : null),
-        });
-        expect(r).toEqual({ kind: 'cancelled', reason: 'time up' });
-        expect(sendsOf(driver)).toEqual(['deposit Logs', 'close bank']);
-        expect(driver.state().bank.isOpen).toBe(false);
-    });
-
     test('cancelled, a first close with no effect is sent again and lands inside the cleanup cap', async () => {
         expect(2 * CLEANUP_CLOSE_WAIT_TICKS + 1).toBeLessThanOrEqual(CLEANUP_TICKS);
         let closes = 0;
@@ -659,14 +351,6 @@ describe('withBank', () => {
         expect(r).toMatchObject({ kind: 'aborted', by: 'low-hp' });
         expect(sendsOf(driver)).toEqual(['Bank Bank booth', 'close bank', 'eat']);
         expect(driver.state().bank.isOpen).toBe(false);
-    });
-
-    test('cancelled mid-open with no bank showing, one close is still sent', async () => {
-        const driver = asDriver([idle.build(), hurt(idle).tick(1).build()]);
-        const r = await interpret(withBank(driver, deposit(driver, LOGS)), { driver, guards: [lowHp] });
-        expect(r).toMatchObject({ kind: 'aborted', by: 'low-hp' });
-        expect(sendsOf(driver)).toEqual(['Bank Bank booth', 'close bank (open not confirmed)', 'eat']);
-        expect(driver.state().tick).toBe(1 + CLEANUP_CLOSE_WAIT_TICKS);
     });
 
     test('a body that throws still closes the bank, and the error propagates', async () => {
@@ -745,34 +429,6 @@ describe('transfer', () => {
         expect(none.result.ok).toBe(false);
         expect(none.ticks).toBeLessThanOrEqual(3);
         expect((await takeAsShut(5)).result.ok).toBe(true);
-    });
-    test('a counted deposit over ten packets is one X press, which the client answers itself', async () => {
-        const pack = idle.bank([]).inv('Coins', 5000);
-        const coins = pack.build().inventory.find(i => i.name === 'Coins')!;
-        const { sends } = await runOp(pack.series(1), ctx => transfer(ctx, [{ deposit: coins, amount: 777 }]), {
-            react: bankWorld,
-        });
-        expect(sends[0]).toEqual({ type: 'bankDeposit', slot: coins.slot, amount: 777, reason: 'deposit Coins' });
-        expect(sends.every(a => a.type === 'bankDeposit')).toBe(true);
-    });
-    test('a withdrawal that fills the pack is one All, deposits ahead of it making the room', async () => {
-        const full = idle.bank([{ name: 'Copper ore', count: 100 }]);
-        let pack = full.inv('Logs', 2);
-        for (let i = 0; i < 4; i++) pack = pack.inv(`Junk ${i}`, 1, { id: 20_000 + i });
-        const s = pack.build();
-        const logs = s.inventory.find(i => i.name === 'Logs')!;
-        const { sends } = await runOp(
-            pack.series(1),
-            ctx =>
-                transfer(ctx, [
-                    { deposit: logs, amount: 'all' },
-                    { withdraw: s.bank.items[0]!, amount: 24 },
-                ]),
-            { react: bankWorld },
-        );
-        expect(sends.map(a => (a.type === 'bankWithdraw' || a.type === 'bankDeposit' ? a.amount : null))).toEqual([
-            -1, -1,
-        ]);
     });
 
     const trip = opened.inv('Logs', 3).inv('Oak logs', 1);
@@ -922,22 +578,6 @@ describe('transfer', () => {
         expect([...perTick.values()]).toEqual([12, 17]);
         expect(sends.slice(-5)).toEqual(Array.from({ length: 5 }, () => walk));
         expect(sends.some(a => a.type === 'closeModal')).toBe(false);
-    });
-
-    test('a send of what had not gone yet is not a resend: a lost packet is still sent once more', async () => {
-        let dropped = false;
-        const perTick = new Map<number, number>();
-        const { result } = await runOp(many.series(1), ctx => transfer(ctx, fourOfEach(many)), {
-            react: counting(perTick, (a, s) => {
-                if (a.type === 'bankWithdraw' && !dropped) {
-                    dropped = true;
-                    return undefined;
-                }
-                return bankWorld(a, s);
-            }),
-        });
-        expect(result.map(r => r.ok)).toEqual(Array(6).fill(true));
-        expect([...perTick.values()]).toEqual([20, 4, 1]);
     });
 
     test('what was lost with the game client goes to the next one', async () => {

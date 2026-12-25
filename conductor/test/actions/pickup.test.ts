@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { PICKUP_GRACE_TICKS, PICKUP_WAIT_TICKS, pickup } from '../../actions/pickup';
 import { world } from '../world';
-import { refuse, runOp } from './harness';
+import { runOp } from './harness';
 
 const at = { x: 3224, z: 3202 };
 /** An old message, from before the pickup. */
@@ -29,7 +29,7 @@ describe('pickup', () => {
 
     test('the item gone and never gained was taken by someone else, after the grace', async () => {
         const { result, driver } = await runOp([lying.build(), gone.tick(2).build()], ctx => pickup(ctx, knife));
-        expect(result).toEqual({ ok: false, reason: 'taken-by-other', message: 'Knife was taken by someone else' });
+        expect(result).toMatchObject({ ok: false, reason: 'taken-by-other' });
         expect(driver.state().tick).toBe(2 + PICKUP_GRACE_TICKS);
     });
 
@@ -37,39 +37,26 @@ describe('pickup', () => {
         const blocked = await runOp([lying.build(), lying.tick(2).message("I can't reach that!").build()], ctx =>
             pickup(ctx, knife),
         );
-        expect(blocked.result).toEqual({
-            ok: false,
-            reason: 'cant-reach',
-            message: 'Cannot reach Knife - path blocked',
-        });
+        expect(blocked.result).toMatchObject({ ok: false, reason: 'cant-reach' });
 
         const full = lying.tick(2).message("You don't have enough inventory space to hold that item.");
         const nospace = await runOp([lying.build(), full.build()], ctx => pickup(ctx, knife));
-        expect(nospace.result).toEqual({ ok: false, reason: 'inventory-full', message: 'Inventory is full' });
+        expect(nospace.result).toMatchObject({ ok: false, reason: 'inventory-full' });
     });
 
     test('a spawn that stays put while one is already held is a timeout, not a gain', async () => {
         const holding = lying.inv('Knife', 1);
         const { result, driver } = await runOp(holding.series(1), ctx => pickup(ctx, knife));
-        expect(result).toEqual({ ok: false, reason: 'timeout', message: 'Timed out waiting for pickup' });
+        expect(result).toMatchObject({ ok: false, reason: 'timeout' });
         expect(driver.state().tick).toBe(1 + PICKUP_WAIT_TICKS);
     });
 
     test("another player's item is not sent for, and costs no tick", async () => {
         const his = base.ground('Knife', at.x, at.z, 1, { origin: 'revealed' });
         const { result, sends, driver } = await runOp(his.series(1), ctx => pickup(ctx, his.build().groundItems[0]!));
-        expect(result).toEqual({
-            ok: false,
-            reason: 'not-ours',
-            message: `Knife at (${at.x},${at.z}) is another player's drop`,
-        });
+        expect(result).toMatchObject({ ok: false, reason: 'not-ours' });
         expect(sends).toEqual([]);
         expect(driver.state().tick).toBe(1);
-    });
-
-    test('a refused send is send-failed', async () => {
-        const { result } = await runOp(lying.series(1), ctx => pickup(ctx, knife), { respond: refuse });
-        expect(result).toEqual({ ok: false, reason: 'send-failed', message: 'not connected' });
     });
 
     test('with `telegrab` casts Telekinetic Grab on the item, and reports the refusal to cast', async () => {

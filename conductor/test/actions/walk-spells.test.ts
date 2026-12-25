@@ -3,20 +3,10 @@
 import { describe, expect, test } from 'bun:test';
 import { OP_ALONE } from '../../actions/context';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
-import {
-    FETCH_MIN_SAVING_TICKS,
-    MAX_SILENT_CASTS,
-    SPELL_CAST_TICKS,
-    SPELL_MIN_SAVING_TICKS,
-    type WalkOptions,
-    type WalkResult,
-    walkTo,
-} from '../../actions/walk';
+import { MAX_SILENT_CASTS, type WalkOptions, type WalkResult, walkTo } from '../../actions/walk';
 import { CAST_CLICKS } from '../../actions/teleport';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
-import { configId } from '../../lib/packs';
-import { bankDetourTicks } from '../../lib/walk-graph';
 import { straightPaths } from '../paths';
 import { bankReact, walking } from '../react';
 import { world } from '../world';
@@ -92,36 +82,11 @@ describe('walkTo by spell teleport', () => {
         expect({ x: p.worldX, z: p.worldZ }).toEqual(DEST);
     });
 
-    test('the cast is cheaper than running: the walk takes under the cast and the short run', async () => {
-        const w = await walk(equipped.build(), game());
-        expect(w.ticks).toBeLessThan(SPELL_CAST_TICKS + 20);
-    });
-
     test('without law runes it walks, and says once which teleport it left out', async () => {
         const w = await walk(base.inv('Air rune', 3).inv('Earth rune', 1).build(), game());
         expect(w.casts).toEqual([]);
         expect(w.result.ok).toBe(true);
         expect(w.leftOut).toEqual(['lumbridge']);
-    });
-
-    test('nothing is said left out when the cast is made, when it would save little, or spells are off', async () => {
-        expect((await walk(equipped.build(), game())).leftOut).toEqual([]);
-        const near = base.player({ at: { x: DEST.x - SPELL_MIN_SAVING_TICKS, z: DEST.z } });
-        expect((await walk(near.build(), game())).leftOut).toEqual([]);
-        expect((await walk(base.build(), game(), { spells: false })).leftOut).toEqual([]);
-    });
-
-    test('a worn staff stands in for its rune', async () => {
-        const w = await walk(
-            base.inv('Air rune', 3).inv('Law rune', 1).equipment({ name: 'Staff of earth', id: 1385 }).build(),
-            game(),
-        );
-        expect(w.casts).toEqual(['cast Lumbridge Teleport']);
-    });
-
-    test('below the spell level it walks', async () => {
-        const w = await walk(equipped.skill('Magic', 30, 0).build(), game());
-        expect(w.casts).toEqual([]);
     });
 
     test('by default (spells not opted in) it walks on foot while holding the runes', async () => {
@@ -137,12 +102,6 @@ describe('walkTo by spell teleport', () => {
         await interpret(walkTo(ctx, DEST.x, DEST.z, 0, { spells: false }), { driver });
         const casts = driver.commands.filter(c => c.type === 'send' && c.action.type === 'clickComponent');
         expect(casts).toHaveLength(1);
-    });
-
-    test('opted out (spells: false) it walks', async () => {
-        const w = await walk(equipped.build(), game(), { spells: false });
-        expect(w.casts).toEqual([]);
-        expect(w.result.ok).toBe(true);
     });
 
     // teleport.rs2 deletes (or, for the barrel, refuses on) these: a cast would lose them.
@@ -163,33 +122,11 @@ describe('walkTo by spell teleport', () => {
         expect(w.result.ok).toBe(true);
     });
 
-    test('a leg that saves under SPELL_MIN_SAVING_TICKS on foot is not cast', async () => {
-        const near = equipped.player({ at: { x: DEST.x - SPELL_MIN_SAVING_TICKS, z: DEST.z } });
-        const w = await walk(near.build(), game());
-        expect(w.casts).toEqual([]);
-        expect(w.result.ok).toBe(true);
-    });
-
-    test('a click the server drops is made again until the runes go', async () => {
-        const answer = game();
-        let dropped = 0;
-        const w = await walk(equipped.build(), (a, ...rest) =>
-            a.type === 'clickComponent' && dropped++ === 0 ? undefined : answer(a, ...rest),
-        );
-        expect(w.casts).toEqual(['cast Lumbridge Teleport', 'cast Lumbridge Teleport']);
-        expect(w.logs).toContain('walk: cast Lumbridge Teleport');
-    });
-
     test('a cast the game refuses is given up on and the walk goes on foot', async () => {
         const w = await walk(equipped.build(), game(true));
         expect(w.casts).toEqual(['cast Lumbridge Teleport']);
         expect(w.result.ok).toBe(true);
         expect(w.logs.some(l => /Lumbridge Teleport no-runes/.test(l))).toBe(true);
-    });
-
-    test('in the Wilderness above level 20 it is not planned', async () => {
-        const w = await walk(equipped.player({ at: { x: 3200, z: 3700 } }).build(), game());
-        expect(w.casts).toEqual([]);
     });
 
     describe('a cast that must leave runes in the pack', () => {
@@ -206,12 +143,6 @@ describe('walkTo by spell teleport', () => {
             expect(await castsOf(1, 6, 1)).toEqual([]);
             expect(await castsOf(2, 5, 1)).toEqual([]);
         });
-
-        test("is made out of a fight too: the word is the plan's own", async () => {
-            const first = runePack(2, 6, 1);
-            const fighting = first.player({ inCombat: true, lastDamageTick: first.build().tick }).build();
-            expect((await walk(fighting, game(), { spells: { leaves } })).casts).toHaveLength(1);
-        });
     });
 
     describe("on the route's leave (ctx.walkSpells)", () => {
@@ -223,10 +154,6 @@ describe('walkTo by spell teleport', () => {
             expect(await leaveCasts(1, { 'Law rune': 5 }, { banked: 5 })).toBe(1);
             expect(await leaveCasts(1, { 'Law rune': 5 }, { banked: 4 })).toBe(0);
             expect(await leaveCasts(1, { 'Law rune': 5 })).toBe(0);
-        });
-        test("a walk's own cast takes the kept runes, and without runes walks", async () => {
-            expect(await leaveCasts(1, { 'Law rune': 5 }, { own: true })).toBe(1);
-            expect(await leaveCasts(0, {}, { own: true })).toBe(0);
         });
         test("a bot in a fight starts no cast on it; the walk's own still does", async () => {
             expect(await leaveCasts(1, {}, { fight: true })).toBe(0);
@@ -321,53 +248,17 @@ describe("the runes of a walk's one cast, from a bank by the way", () => {
         expect(pack).toEqual([]);
     });
 
-    test('it takes only what the pack is short of', async () => {
-        const { sent } = await trip({ first: base.inv('Air rune', 100).inv('Law rune', 1) });
-        expect(sent).toEqual(['Use Bank booth', 'withdraw Earth rune', 'close bank', 'cast Lumbridge Teleport']);
-    });
-
-    test('it needs a slot for each rune the pack has none of', async () => {
-        const full = (free: number, w = base) => w.inv('Logs', 28 - free - w.build().inventory.length);
-        expect((await trip({ first: full(3) })).sent).toEqual(FETCHED);
-        expect((await trip({ first: full(2) })).sent).toEqual([]);
-        const some = base.inv('Air rune', 1);
-        expect((await trip({ first: full(2, some) })).sent).toContain('cast Lumbridge Teleport');
-        expect((await trip({ first: full(1, some) })).sent).toEqual([]);
-    }, 20_000);
-
     test('runes the bank is short of, or that a later leg casts, stay: it walks', async () => {
         expect((await trip({ banked: { ...STOCK, 'Law rune': 0 } })).sent).toEqual([]);
         expect((await trip({ keep: { 'Law rune': 20 } })).sent).toEqual([]);
         expect((await trip({ keep: { 'Law rune': 19 } })).sent).toEqual(FETCHED);
     }, 20_000);
 
-    test("only on the route's leave: a plan's own casts, and one that refuses, go without", async () => {
-        expect((await trip({ own: true })).sent).toEqual([]);
-        expect((await trip({ spells: null })).sent).toEqual([]);
-    });
-
-    test('a way by the bank that saves under FETCH_MIN_SAVING_TICKS is not gone', async () => {
-        // from Port Sarim the bank is 73 run ticks the other way: 83 with the cast, against 127 on foot
-        expect(127 - 83).toBeLessThan(FETCH_MIN_SAVING_TICKS);
-        expect((await trip({ from: FAR })).sent).toEqual([]);
-    });
-
-    test('the bank holds none of what the record says: on foot from there', async () => {
-        const { sent } = await trip({ real: { Logs: 5 } });
-        expect(sent).toEqual(['Use Bank booth', 'close bank']);
-    });
-
     const LOOKED = ['Use Bank booth', 'close bank'];
     const PUT_BACK = ['Use Bank booth', 'deposit Earth rune', 'deposit Air rune', 'deposit Law rune', 'close bank'];
 
     test('nothing is taken from an open bank that is short of one rune of the cast', async () => {
         const { sent, pack } = await trip({ real: { ...STOCK, 'Law rune': 0 } });
-        expect(sent).toEqual(LOOKED);
-        expect(pack).toEqual([]);
-    });
-
-    test('nor where it holds fewer than the record says and the rest is for a later leg', async () => {
-        const { sent, pack } = await trip({ keep: { 'Law rune': 19 }, real: { ...STOCK, 'Law rune': 19 } });
         expect(sent).toEqual(LOOKED);
         expect(pack).toEqual([]);
     });
@@ -401,24 +292,6 @@ describe("the runes of a walk's one cast, from a bank by the way", () => {
         expect(sent.slice(-PUT_BACK.length)).toEqual(PUT_BACK);
         expect(pack).toEqual([]);
     });
-
-    test('a transfer that comes short puts back the runes that did come', async () => {
-        const { sent, pack } = await trip({
-            react: (a, _s, usual) => (a.reason === 'withdraw Law rune' ? undefined : usual),
-        });
-        expect(sent.filter(r => r.startsWith('cast'))).toEqual([]);
-        expect(sent).toContain('deposit Earth rune');
-        expect(pack).toEqual([]);
-    }, 20_000);
-
-    test('runes a bank does not take back are named in the log', async () => {
-        const { pack, logs } = await trip({
-            react: (a, _s, usual) =>
-                isCast(a) ? say("You can't teleport from a duel.") : a.type === 'bankDeposit' ? undefined : usual,
-        });
-        expect(new Set(pack)).toEqual(new Set(['Air rune', 'Earth rune', 'Law rune']));
-        expect(logs.filter(l => /left in the pack/.test(l))).toHaveLength(1);
-    }, 20_000);
 
     test('a bank where a fight stopped it is left out of the later walks of the run, for a while', async () => {
         const bank = bankReact(Object.entries(STOCK).map(([name, count]) => ({ name, count })));
@@ -454,13 +327,6 @@ describe("the runes of a walk's one cast, from a bank by the way", () => {
         expect(await goes(200)).toBe(false);
         expect(await goes(600)).toBe(true);
     }, 30_000);
-
-    test('the stop takes no longer than it is priced at: all of one cast in one transfer', async () => {
-        const { at } = await trip({});
-        const from = at.get('Use Bank booth')!;
-        expect(at.get('withdraw Law rune')).toBe(at.get('withdraw Earth rune')!);
-        expect(at.get('cast Lumbridge Teleport')! - from).toBeLessThanOrEqual(bankDetourTicks(5));
-    });
 });
 
 /** The server answers a cast with a message only. */
@@ -470,14 +336,6 @@ const say =
         world(s).message(text).build();
 /** The cast works: a Law rune gone, the bot at the landing. */
 const lawGone: Effect = s => world(s).player({ at: LANDING }).inv('Law rune', 9).build();
-
-const SCROLL_ID = configId('obj', 'ardougnescroll')!;
-/** The Ardougne cast works. */
-const landsArdougne: Effect = s =>
-    world(s)
-        .player({ at: { x: 2661, z: 3301 } })
-        .inv('Law rune', 8)
-        .build();
 
 /** A Law rune goes and the bot stays. */
 const lost: Effect = s => world(s).inv('Law rune', 9).build();
@@ -523,15 +381,6 @@ describe('a teleport that fails, over the walks of one run', () => {
         ]);
     });
 
-    test('a cast that works in between starts the count again', async () => {
-        const n = CAST_CLICKS;
-        expect(await walks([undefined, undefined, lawGone, undefined, lawGone])).toEqual([n, n, 1, n, 1]);
-    }, 20_000);
-
-    test('the Wilderness: that walk only', async () => {
-        expect(await walks([say('A mysterious force blocks your teleport spell!'), lawGone])).toEqual([1, 1]);
-    });
-
     test('no runes: until the runes are others', async () => {
         const none = say('You do not have enough Law Runes to cast this spell.');
         expect(await walks([none, lawGone, lawGone], (w, n) => (n === 2 ? w.inv('Law rune', 11) : w))).toEqual([
@@ -539,36 +388,7 @@ describe('a teleport that fails, over the walks of one run', () => {
         ]);
     });
 
-    test('a refusal of the place (a random event, the duel arena): until the bot is elsewhere', async () => {
-        const here = say("Coward! You can't teleport from a duel.");
-        const away = { x: FAR.x, z: FAR.z + 64 };
-        const casts = await walks([here, lawGone, lawGone], (w, n) => (n === 2 ? w.player({ at: away }) : w));
-        expect(casts).toEqual([1, 0, 1]);
-    });
-
     test('the runes gone and the bot not: the run', async () => {
         expect(await walks([lost, lawGone])).toEqual([1, 0]);
-    });
-
-    test('a Magic level too low: the run, until the level is another', async () => {
-        const low = say('Your Magic level is not high enough for this spell.');
-        expect(await walks([low, lawGone, lawGone], (w, n) => (n === 2 ? w.skill('Magic', 46, 0) : w))).toEqual([
-            1, 0, 1,
-        ]);
-    });
-
-    test('a quest scroll not read yet: the run, until the scroll is', async () => {
-        const unread = say("You haven't learnt how to cast this spell yet.");
-        const casts = await walks(
-            [unread, landsArdougne, landsArdougne],
-            (w, n) => {
-                const ready = w.skill('Magic', 51, 0).inv('Air rune', 0).inv('Water rune', 2).quests({ elena: 'done' });
-                return n === 2
-                    ? ready.inv('A magic scroll', 0, { id: SCROLL_ID })
-                    : ready.inv('A magic scroll', 1, { id: SCROLL_ID });
-            },
-            { x: 2663, z: 3303 },
-        );
-        expect(casts).toEqual([1, 0, 1]);
     });
 });

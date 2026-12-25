@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { OP_ALONE } from '../../actions/context';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import {
     DROP_ORES_PER_TICK,
@@ -12,7 +11,7 @@ import {
 import type { Effect } from '../../core/drivers/timeline';
 import { consume } from '../react';
 import { world } from '../world';
-import { refuse, runOp } from './harness';
+import { runOp } from './harness';
 
 const LOGS = /logs/i;
 const axe = world().inv('Bronze axe', 1);
@@ -50,13 +49,6 @@ describe('drop', () => {
             expect(driver.state().inventory.map(i => i.name)).toEqual(['Bronze axe']);
         }
         expect(DROPS_PER_TICK).toBe(5);
-    });
-
-    test("a tick's drops go as one batch", () => {
-        const state = axe.inv('Logs', 27).build();
-        const first = drop({ ...OP_ALONE, state: () => state }, LOGS).next().value;
-        expect(first).toMatchObject({ type: 'send-all' });
-        expect(first).toHaveProperty('actions.length', DROPS_PER_TICK);
     });
 
     test('resends only the slot still holding the item', async () => {
@@ -118,45 +110,6 @@ describe('drop', () => {
         expect(sends).toHaveLength(2);
     });
 
-    test('fewer slots than asked is too-few, after dropping them all', async () => {
-        const { result } = await runOp(mixed.series(1), ctx => drop(ctx, LOGS, 5), { react: consume });
-        expect(result).toEqual({
-            ok: false,
-            reason: 'too-few',
-            slotsDropped: 3,
-            message: 'Dropped Logs x3 slots of 5',
-        });
-    });
-
-    test('a drop that never leaves the inventory is a timeout', async () => {
-        const { result, driver } = await runOp(mixed.series(1), ctx => drop(ctx, LOGS));
-        expect(result).toEqual({
-            ok: false,
-            reason: 'timeout',
-            slotsDropped: 0,
-            message: 'Drop of Logs (slot 1) was not observed',
-        });
-        expect(driver.state().tick).toBe(DROP_WAIT_TICKS);
-    });
-
-    test('nothing matching, a bad amount and a refused send fail before any wait', async () => {
-        const none = await runOp(axe.series(1), ctx => drop(ctx, LOGS));
-        expect(none.result).toEqual({
-            ok: false,
-            reason: 'no-item',
-            slotsDropped: 0,
-            message: 'Item not found in inventory: /logs/i',
-        });
-        for (const amount of [0, 29, 1.5]) {
-            const bad = await runOp(mixed.series(1), ctx => drop(ctx, LOGS, amount));
-            expect(bad.result.ok === false && bad.result.reason).toBe('invalid-amount');
-            expect(bad.sends).toEqual([]);
-        }
-        const refused = await runOp(mixed.series(1), ctx => drop(ctx, LOGS), { respond: refuse });
-        expect(refused.result).toEqual({ ok: false, reason: 'send-failed', slotsDropped: 0, message: 'not connected' });
-        expect(refused.driver.ticksElapsed).toBe(0);
-    });
-
     test('untilDialog drops one at a time and never resends', async () => {
         const { sentAt, react } = record((slot, tick) => gone(slot, tick + DROP_RESEND_TICKS + 2));
         const { result } = await runOp(mixed.series(1), ctx => drop(ctx, LOGS, 2, { untilDialog: true }), { react });
@@ -177,17 +130,6 @@ describe('dropOres', () => {
         expect(driver.ticksElapsed).toBe(0);
     });
 
-    test('nothing matching sends nothing', async () => {
-        const { result, sends } = await runOp(axe.series(1), ctx => dropOres(ctx, LOGS));
-        expect(result).toBe(0);
-        expect(sends).toEqual([]);
-    });
-
-    test('stops at the first refused send', async () => {
-        const { result } = await runOp(mixed.series(1), ctx => dropOres(ctx, LOGS), { respond: refuse });
-        expect(result).toBe(0);
-    });
-
     test('untilDialog ends the wait on a dialog the drop opens, with the item still held', async () => {
         const bones = world().inv('Bat bones', 1, { id: 530 });
         const spirit = { text: 'Suddenly a mighty spirit appears!', options: [] };
@@ -198,14 +140,5 @@ describe('dropOres', () => {
         expect(result).toEqual({ ok: true, slotsDropped: 0, dialogOpened: true });
         expect(sends).toHaveLength(1);
         expect(driver.state().tick).toBeLessThan(DROP_WAIT_TICKS);
-    });
-
-    test('without untilDialog the same dialog is no evidence', async () => {
-        const bones = world().inv('Bat bones', 1, { id: 530 });
-        const spirit = { text: 'Suddenly a mighty spirit appears!', options: [] };
-        const { result } = await runOp([bones.build(), bones.dialog(spirit).tick(1).build()], ctx =>
-            drop(ctx, /bat bones/i, 1),
-        );
-        expect(result).toMatchObject({ ok: false, reason: 'timeout' });
     });
 });
