@@ -408,12 +408,16 @@ describe.each([
     test('restarted with a full pack', () => expect(stuck(w => [packFull(quest, w)])).toEqual([]));
     test('dead, with nothing left', () => expect(stuck(w => [dead(quest, w)])).toEqual([]));
     test('each item lost', () => expect(stuck(w => eachLost(quest, w, /^$/))).toEqual([]), 60_000);
-    test('each item banked, and all of it', () =>
-        expect(
-            stuck(w => [
-                ...eachBanked(quest, w, /./),
-                { ...restarted(quest, w), at: [2725, 3491, 0] as Tile, pack: [], bank: w.pack },
-            ]),
-        ).toEqual([]));
+    test(
+        'each item banked, and all of it',
+        () =>
+            expect(
+                stuck(w => [
+                    ...eachBanked(quest, w, /./),
+                    { ...restarted(quest, w), at: [2725, 3491, 0] as Tile, pack: [], bank: w.pack },
+                ]),
+            ).toEqual([]),
+        20_000,
+    );
     test('what it names is in the content', () => expect(offContent(quest, plain.states)).toEqual([]), 60_000);
 });

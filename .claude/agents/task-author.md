@@ -72,6 +72,8 @@ you never commit, unless your brief gives you a branch in a worktree of your own
   your own task id, never on `pgrep` for a command other agents also run, and give every wait loop an end. A scan or A/B script runs as
   `conductor/tools/onetest.sh <label> timeout <secs> <command>`, one per heavy process: the timeout goes inside, since
   one around `onetest.sh` loses the place in the queue.
+  Many test files go in lots of up to six, each a job of its own: a small job starts beside others as soon as there is memory for it. One
+  job of 24 files waited two hours; five lots of the same files were through in three minutes (2026-12-25).
 - One file per task: `conductor/tasks/<name>.ts`, `name` matching the filename. Put shared
   helpers in `conductor/lib/` only when a second task needs them.
 - The catalog text is what the conductor and runners read (`--list` is the index, `--list <task>` a
