@@ -125,13 +125,18 @@ export function standingCount(stateJson: unknown): number {
   return Array.isArray(list) ? list.filter(item => typeof item === 'string').length : 0
 }
 
-/**
- * The run's rules file: state.json's `workingRules` when it is an absolute path, else null. Its
- * section "After a compaction" is the one reading order (the durable-state skill).
- */
+/** The path of the run's rules file: state.json's `workingRules` when it is absolute, else null. */
 export function rulesFile(stateJson: unknown): string | null {
   const path = asNonEmptyString(asRecord(stateJson)?.workingRules)
-  return path !== null && /^\/\S+$/.test(path) ? path : null
+  return path?.startsWith('/') === true ? path : null
+}
+
+/**
+ * Whether a rules file holds the one reading order (the durable-state skill). The resume hook
+ * (`.claude/hooks/durable-state-resume.sh`) makes the same check, so both point to the same place.
+ */
+export function hasReadingOrder(rulesText: string): boolean {
+  return /^## After a compaction/m.test(rulesText)
 }
 
 /**
@@ -349,7 +354,7 @@ export interface ConductorBrief {
   inFlight: readonly InFlightEntry[];
   /** How many `standingInstructions` state.json holds; the summary points at them, never copies them. */
   standingCount: number;
-  /** `rulesFile`'s answer: with one, the summary names it and gives no reading list of its own. */
+  /** The rules file, when it was read and `hasReadingOrder`; else null. With one, the summary names it and gives no reading list of its own. */
   rulesPath: string | null;
 }
 
@@ -400,7 +405,7 @@ export function conductorInstructions(brief: ConductorBrief): string {
       : [
           `Right after the first line write: "Before any other action read ${rulesPath}; its section 'After a compaction' is the whole reading order." Write no other list of things to read.`,
           `Leave out every rule that file holds. A rule, refusal or approval that may not be in it: one line, marked "(only here)".`,
-          `Do not copy state.json's standingInstructions (${brief.standingCount} now); they are the user's words, still bind, and stand in ${statePath}. Keep verbatim only a user instruction that is not in there yet.`,
+          `Do not copy state.json's standingInstructions (${brief.standingCount} now); they are the user's words, still bind, and stand in ${statePath}. Step 2 of that section says which of them to read: name the step, and give no rule of your own for it. Keep verbatim only a user instruction that is not in there yet.`,
         ]
   return [
     provenanceLine('conductor', brief.percent),

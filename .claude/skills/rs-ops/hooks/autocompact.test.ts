@@ -40,6 +40,8 @@ interface Setup {
   state?: unknown;
   /** A git worktree the session works in, with its own state.json; the project root stays ROOT. */
   worktree?: { cwd: string; state: unknown };
+  /** Further files, by absolute path. */
+  files?: Readonly<Record<string, string>>;
   usagePercent?: number;
   /** The main loop idle since this time (ms), as a session left open for hours finds it. */
   idleSince?: number;
@@ -55,6 +57,7 @@ function world(on: On, setup: Setup = {}): World {
   const clock = mock.clock(on, { now: NOON })
   mockSession(on, { root: ROOT, cwd: setup.worktree?.cwd })
   mockFs(on, {
+    ...setup.files,
     ...(setup.state === undefined ? {} : { [STATE_JSON]: JSON.stringify(setup.state) }),
     ...(setup.worktree === undefined ? {} : { [`${setup.worktree.cwd}/.durable-state/state.json`]: JSON.stringify(setup.worktree.state) }),
   })
@@ -132,16 +135,41 @@ test('an idle conductor over 25% compacts 1 s after its turn, listing its inFlig
   expect(w.statuses).toEqual(['rs-ops autocompact: compacted at 45% (conductor idle)'])
 })
 
+const RULES = `${ROOT}/.durable-state/rules.md`
+
 test('a run with a rules file has its summary name that file, and no second reading list', async ($, on) => {
-  const rules = `${ROOT}/.durable-state/rules.md`
-  const w = world(on, { state: { ...CONDUCTOR, workingRules: rules } })
+  const w = world(on, {
+    state: { ...CONDUCTOR, workingRules: RULES },
+    files: { [RULES]: '# Rules\n\n## After a compaction, in this order\n1. This file.\n' },
+  })
   await startSession($, w.clock)
   await turn($, w, 't1', 45)
   const instructions = w.compactions[0] ?? ''
-  expect(instructions).toContain(`Before any other action read ${rules}`)
-  expect(instructions).toContain(`stand in ${STATE_JSON}`)
+  expect(instructions).toContain(`Before any other action read ${RULES}`)
+  expect(instructions).toContain(`stand in ${STATE_JSON}. Step 2 of that section says which of them to read`)
   expect(instructions).not.toContain('re-read')
   expect(instructions).toContain(`  - agent ${RUNNER_ID}: task-runner melee20 on conductor3`)
+})
+
+test('a rules file that is missing leaves the summary with the skill resume steps', async ($, on) => {
+  const w = world(on, { state: { ...CONDUCTOR, workingRules: RULES } })
+  await startSession($, w.clock)
+  await turn($, w, 't1', 45)
+  expect(w.compactions).toHaveLength(1)
+  expect(w.compactions[0]).toContain(`re-read ${STATE_JSON}`)
+  expect(w.compactions[0]).not.toContain(RULES)
+})
+
+test('a rules file without the heading leaves the summary with the skill resume steps', async ($, on) => {
+  const w = world(on, {
+    state: { ...CONDUCTOR, workingRules: RULES },
+    files: { [RULES]: '# Rules\n\nSee "## After a compaction" elsewhere.\n' },
+  })
+  await startSession($, w.clock)
+  await turn($, w, 't1', 45)
+  expect(w.compactions).toHaveLength(1)
+  expect(w.compactions[0]).toContain(`re-read ${STATE_JSON}`)
+  expect(w.compactions[0]).not.toContain(RULES)
 })
 
 test('conductorInFlight counts the hand-kept entries, gates aside, only when the run names this session', () => {

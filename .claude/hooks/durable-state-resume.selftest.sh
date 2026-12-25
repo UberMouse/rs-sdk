@@ -67,9 +67,14 @@ printf '# Rules\n\n## After a compaction, in this order\n1. This file.\n' > "$C/
 jq --arg f "$C/rules.md" '.workingRules = $f' "$C/.durable-state/state.json" > "$C/.durable-state/s.new" &&
   mv "$C/.durable-state/s.new" "$C/.durable-state/state.json"
 row "rules file on compact" "$C" s1 compact "read $C/rules\.md: its section" '§Resuming'
+row "rules file on compact names nothing else to read" "$C" s1 compact 'agent a1: run woodcutting task' 'OWED|other keys|read them|Read state\.json|`invariants`'
 row "the skill on resume" "$C" s1 resume 'conductor/SKILL\.md §Resuming'
+row "the rules file is still to be read on resume" "$C" s1 resume 'read them; they are not printed here'
+printf '# Rules\n\nNo order here.\n' > "$C/rules.md"
+row "a rules file without the heading -> the skill" "$C" s1 compact 'conductor/SKILL\.md §Resuming' 'whole reading order'
 rm "$C/rules.md"
 row "a missing rules file -> the skill" "$C" s1 compact 'conductor/SKILL\.md §Resuming'
+row "and the rules it can find are to be read" "$C" s1 compact 'read them; they are not printed here'
 
 # Missing owner skill falls back to durable-state; no sessionId flags it.
 U="$WORK/unowned"
