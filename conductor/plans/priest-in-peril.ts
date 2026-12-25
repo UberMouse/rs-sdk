@@ -5,9 +5,9 @@
 //     started without a Pot = the essence era.
 //   * No Bucket + Pot = stages 1-3 (Roald, knock, dog); the Bucket is bought after the dog, so its presence = stage 3+.
 //     The door's knock tells stages 1, 2 and 3 apart (a choice, "go kill the horrible dog", "go tell the King"), and
-//     the dog is fought only once the knock has said stage 2. It counts as dead on any of: the fight's kill, only while
-//     that fight was the last phase run; its refusal ("helpless dog") in the messages, or the knock's stage 3 page,
-//     whatever ran since. A rerun knocks again, so none of this needs to outlive the client.
+//     the dog is fought only once the knock has said stage 2. It is dead by the journal, read again after each fight, by
+//     its refusal ("helpless dog") in the messages, or by the knock's stage 3 page. Never by the fight's own count: the
+//     server gives the kill to whoever did the most damage, and with another player at it the quest stays at stage 2.
 //   * Roald's second talk (stage 3 -> 4) is known by its last page, or by the journal.
 //   * Golden key + plain Bucket on level 2 = the cell door talk is done (stage 5); on level 0 it is not yet.
 //   * Murky/blessed bucket and Iron/Golden keys mark stages 5-7 by themselves.
@@ -15,6 +15,7 @@
 //     dialog history (10 pages), and the barrier only passes at 61, landing on the Morytania side (3423,3485).
 // Needs: Rune Mysteries done (essence teleport), a Pot, a pickaxe, 2+ coins, melee gear (combat ~50) and food.
 import { FOODS, PLAIN_FOOD } from '@conductor/lib/food';
+import { isAttacked } from '@conductor/lib/interrupts';
 import { exact, pattern, PICKAXE, tiers } from '@conductor/lib/intents';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { at, one, upTo } from '@conductor/plans/lib/phases';
@@ -38,6 +39,7 @@ import {
     type If,
     inBox,
     inv,
+    just,
     not,
     op,
     posX,
@@ -68,6 +70,7 @@ import { idCount, px, pz } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import essenceMine from '@conductor/tasks/essence-mine';
 import items from '@conductor/tasks/items';
+import journal from '@conductor/tasks/journal';
 import mining from '@conductor/tasks/mining';
 
 const ACCURACY = exact('Amulet of accuracy', 'all the account has for the neck here');
@@ -132,20 +135,23 @@ const insideTemple = all(surface0, inBox(3409, 3418, 3481, 3495));
 const wantDown = any(all(forWater, plain.some, cellDone), late);
 // Stages 6-7 need the top floor (Iron key, murky or blessed bucket); a walk from outside cannot reach it.
 const needTop = any(all(iron.some, not(cellOpen)), all(murky.some, noKeys), blessed.some, all(cellOpen, trapped));
+const underAttack: Cond = v => isAttacked(v.state);
 // The stage 2 pages (agreeing, the reminder) and the stage 3 one, of the temple door's knock.
 const agreed = any(saidPage(/one dead dog coming up|go kill the horrible dog/i), says(/annoying dog below/));
 const helpless = heard(/helpless dog/i);
-const dogDead: Cond = any(
-    saidPage(/go tell the King/i),
-    helpless,
-    says(/kill it, which I did easily/),
-    v => v.count('dog killed') > 0,
-);
+const dogDead: Cond = any(saidPage(/go tell the King/i), helpless, says(/kill it, which I did easily/));
+/** Whose kill the last fight was, only the journal says; a client that publishes none has the dog's refusal. */
+const dogUnread: Cond = all(just('dog'), v => {
+    const age = v.journalAge(ID);
+    return typeof age === 'number' ? age > 0 : v.runs('journal-dog') < 2;
+});
+/** The journal has the dog alive: the way back to it for a Bucket bought too soon, from anywhere. */
+const dogAhead = all(says(/annoying dog below/), not(dogDead));
 // Stages 1-3: a Pot, started, no Bucket yet.
-const early = all(started(ID), pot.some, plain.none, noKeys, noWater);
+const early = all(started(ID), pot.some, any(plain.none, dogAhead), noKeys, noWater);
 const atDoor = all(surface0, posX.ge(3400), posZ.le(3496));
 // Stages 3-4: a Pot and the Bucket, no key or water yet, on the surface; the place tells the three phases apart.
-const stage3 = all(started(ID), pot.some, plain.some, noKeys, not(cellOpen), noWater, surface0);
+const stage3 = all(started(ID), pot.some, plain.some, not(dogAhead), noKeys, not(cellOpen), noWater, surface0);
 // On the top floor with the Pot and the Bucket, no key or water yet.
 const cellFloor = all(pot.some, plain.some, floor(2), noKeys, noWater);
 
@@ -187,6 +193,8 @@ export default questSteps(ID, {
     fails: { retry: 3 },
     steps: [
         readJournal(ID, 'roald-start'),
+        // One read a fight. Under attack the journal does not open, and what attacks is fought first.
+        task('journal-dog', journal, { quest: ID }, [early, dogUnread, not(underAttack)], { skip: 6 }),
         // After a death: what the route's priest-kit took, from the bank, and what the bank has not got from the shops.
         // Never the Pot: from the essence on, holding one says the quest is at its start (`pot-again` buys it before that).
         refit(
@@ -340,11 +348,10 @@ export default questSteps(ID, {
             buy('bucket', 'Shop keeper', { x: 3218, z: 3413 }, one('Bucket'), dogDead, { skip: 3 }),
             // --- stages 1-2: knock, then the dog ---
             cont('knock-talk', [atDoor, dialogOpen], { ch: ['Roald sent me', '^Sure'] }),
-            fight('dog', 'Temple guardian', [3405, 9902, 8], [agreed, not(dogDead)], {
+            fight('dog', 'Temple guardian', [3405, 9902, 8], [agreed, not(dogDead), any(not(dogUnread), underAttack)], {
                 p: { skill: 'Strength', allowMaxed: true, food: FOOD, maxLevelGap: 20, kills: 1 },
                 until: helpless,
                 once: true,
-                counts: r => (r.code === 'kills' ? ['dog killed'] : []),
             }),
             op('knock', 'Large door', 'Knock-at', [3405, 3489, 2], [not(agreed), not(dogDead)]),
         ),
