@@ -67,6 +67,13 @@ interface Start {
     at: number;
     end?: number;
 }
+/** A login a client made by itself, which stands in `logins` with `at` too. */
+interface Quick {
+    bot: string;
+    at: number;
+    /** The one of `knocks` whose connection it went over. An older build does not write it: they count as two then. */
+    knock?: number;
+}
 interface LoginFile {
     /** A supervisor's stands here twice, with its start and its end, as every build has written it. */
     logins: number[];
@@ -75,7 +82,7 @@ interface LoginFile {
     /** The connections a client made ready for a login that may never follow: the server counts each by address. */
     knocks?: number[];
     /** The logins that clients made by themselves. */
-    quick?: { bot: string; at: number }[];
+    quick?: Quick[];
     /** When somebody last looked (`endHold`): a refusal from before it holds nobody any more. */
     allowed?: number;
     hold?: Hold;
@@ -149,23 +156,51 @@ const holdFor = (file: LoginFile, bot: string, code: number | null, now: number)
     if (code !== null && HOLD_CODES.includes(code)) file.hold ??= { bot, code, at: now };
 };
 
+/** One for the server, which got it somewhere between the two times. */
+interface Span {
+    at: number;
+    end: number;
+}
+const moment = (at: number): Span => ({ at, end: at });
 /** How many of `all` the server has in one count at `now`: those before it with no pause of `clearsMs` between them, nor since. */
-function inACount(all: readonly number[], now: number, clearsMs: number): number {
+function inACount(all: readonly Span[], now: number, clearsMs: number): number {
     let count = 0;
     let from = now;
-    for (const at of all.filter(t => t <= now).toSorted((a, b) => b - a)) {
-        if (from - at >= clearsMs) break;
+    const before = all.filter(s => s.at <= now).map(s => ({ at: s.at, end: Math.min(s.end, now) }));
+    for (const s of before.toSorted((a, b) => b.end - a.end)) {
+        if (from - s.end >= clearsMs) break;
         count++;
-        from = at;
+        from = Math.min(from, s.at);
     }
     return count;
 }
+/**
+ * What the server counts by address: once a connection, at its opcode 14 (World.ts onClientData), which is the knock. The login over it
+ * (16 or 18) counts by device alone, so a client's own login is one with its knock here.
+ */
+function connections(logins: readonly number[], knocks: readonly number[] = [], quick: readonly Quick[] = []): Span[] {
+    const [single, unused] = [[...logins], [...knocks]];
+    const both: Span[] = [];
+    for (const { at, knock } of quick) {
+        const [i, j] = [single.indexOf(at), knock === undefined ? -1 : unused.indexOf(knock)];
+        if (i < 0 || j < 0) continue;
+        single.splice(i, 1);
+        unused.splice(j, 1);
+        both.push({ at: Math.min(at, knock!), end: Math.max(at, knock!) });
+    }
+    return [...[...single, ...unused].map(moment), ...both];
+}
 
 /** How long the next login has to wait after those before it, oldest first. One later than now says nothing: the clock was set back. */
-export function turnWait(all: readonly number[], now: number, knocks: readonly number[] = []): number {
+export function turnWait(
+    all: readonly number[],
+    now: number,
+    knocks: readonly number[] = [],
+    quick: readonly Quick[] = [],
+): number {
     const last = all.filter(at => at <= now).at(-1) ?? Number.NEGATIVE_INFINITY;
     const lastOfAll = Math.max(last, ...knocks.filter(at => at <= now));
-    const full = inACount([...all, ...knocks], lastOfAll, COUNT_CLEARS_MS) >= LOGINS_IN_A_COUNT;
+    const full = inACount(connections(all, knocks, quick), lastOfAll, COUNT_CLEARS_MS) >= LOGINS_IN_A_COUNT;
     return Math.max(0, (full ? lastOfAll + LONG_GAP_MS : last + LOGIN_GAP_MS) - now);
 }
 
@@ -195,10 +230,11 @@ const free = ({ hold, trying }: LoginFile, bot: string, now: number): boolean =>
     !hold && (!trying || trying.bot === bot || now - trying.at > START_MOST_MS);
 
 const setBack = (at: number, now: number): number => (at > now && at - now < SET_BACK_MS ? now : at);
+const spanSetBack = (s: Span, now: number): Span => ({ at: setBack(s.at, now), end: setBack(s.end, now) });
 /** `inACount` by address for a quick login. A supervisor's counts twice: its client asks a second time where the server has new files. */
-const byAddress = (all: readonly number[], now: number): number =>
+const byAddress = (file: LoginFile, now: number): number =>
     inACount(
-        all.map(at => setBack(at, now)),
+        connections(file.logins, file.knocks, file.quick).map(s => spanSetBack(s, now)),
         now,
         ADDRESS_CLEARS_MS,
     );
@@ -211,23 +247,16 @@ function byDevice(file: LoginFile, now: number): number {
         if (i >= 0) single.splice(i, 1);
     }
     const all = [
-        ...single.map(at => ({ at, end: at })),
+        ...single.map(moment),
         ...starts.map(s => ({ at: s.at, end: s.end ?? Math.min(now, s.at + START_MOST_MS) })),
-    ].map(l => ({ at: setBack(l.at, now), end: setBack(l.end, now) }));
-    let count = 0;
-    let from = now;
-    for (const l of all.filter(x => x.end <= now).toSorted((a, b) => b.end - a.end)) {
-        if (from - l.end >= DEVICE_CLEARS_MS) break;
-        count++;
-        from = Math.min(from, l.at);
-    }
-    return count;
+    ].map(s => spanSetBack(s, now));
+    return inACount(all, now, DEVICE_CLEARS_MS);
 }
 
 /** `locked`: another process holds the file, which can be over in a moment. */
 type Yes = boolean | 'locked';
 /** Looks and writes under one lock. A yes is on file: where the file is not to be had there is none, for any bot. */
-const quickly = (files: LoginFiles, edit: (file: LoginFile) => boolean): Yes => {
+const quickly = <T>(files: LoginFiles, edit: (file: LoginFile) => T): T | Yes => {
     try {
         return change(files, MOMENT_MS, edit);
     } catch (e) {
@@ -238,20 +267,24 @@ const quickly = (files: LoginFiles, edit: (file: LoginFile) => boolean): Yes => 
 export const mayKnock = (files: LoginFiles, bot: string, when: Now): Yes =>
     quickly(files, file => {
         const now = timeOf(when);
-        const knocks = (file.knocks ?? []).filter(at => now - at < KEPT_MS);
-        if (!free(file, bot, now) || byAddress([...file.logins, ...knocks], now) >= QUICK_BY_ADDRESS) return false;
-        file.knocks = [...knocks, now];
+        if (!free(file, bot, now) || byAddress(file, now) >= QUICK_BY_ADDRESS) return false;
+        file.knocks = [...(file.knocks ?? []).filter(at => now - at < KEPT_MS), now];
         return true;
     });
-/** Whether a client that has knocked may log in by itself now, which is then on file whatever comes of it. */
-export const mayLogInQuickly = (files: LoginFiles, bot: string, when: Now): Yes =>
-    quickly(files, file => {
+/**
+ * Whether a client that has knocked, at `knock`, may log in by itself now, which is then on file whatever comes of it. `full`: only the
+ * count by device is in the way, which is clear DEVICE_CLEARS_MS after the last login of any bot here.
+ */
+export const mayLogInQuickly = (files: LoginFiles, bot: string, when: Now, knock?: number): Yes | 'full' =>
+    quickly(files, (file): boolean | 'full' => {
         const now = timeOf(when);
-        const quick = (file.quick ?? []).filter(q => now - q.at < QUICK_WINDOW_MS);
-        if (!free(file, bot, now) || quick.filter(q => q.bot === bot).length >= QUICK_LOGINS) return false;
+        // kept as long as its knock and its login: without this the two would count as two
+        const quick = (file.quick ?? []).filter(q => now - q.at < KEPT_MS);
+        const its = quick.filter(q => q.bot === bot && now - q.at < QUICK_WINDOW_MS);
+        if (!free(file, bot, now) || its.length >= QUICK_LOGINS) return false;
         // the count by address was asked at its knock
-        if (byDevice(file, now) >= QUICK_BY_DEVICE) return false;
-        file.quick = [...quick, { bot, at: now }];
+        if (byDevice(file, now) >= QUICK_BY_DEVICE) return 'full';
+        file.quick = [...quick, { bot, at: now, ...(knock !== undefined && { knock }) }];
         note(file, now);
         return true;
     });
@@ -273,7 +306,7 @@ export const takeTurn = (files: LoginFiles, bot: string, gateway: string, when: 
         const now = timeOf(when);
         if (file.hold) return { hold: file.hold };
         if (file.trying) return { trying: file.trying };
-        const waitMs = turnWait(file.logins, now, file.knocks);
+        const waitMs = turnWait(file.logins, now, file.knocks, file.quick);
         if (waitMs > 0) return { waitMs };
         file.trying = { bot, at: now, gateway };
         noteStart(file, now);
@@ -312,11 +345,22 @@ export function passOnRefusal(
 }
 
 /** What server/webclient/src/lite/runner.ts asks before a login of its own (`Turn`, lite/line.ts). */
-export function clientTurn(server: string, bot: string) {
-    const files = loginFiles(server);
+export function clientTurn(server: string, bot: string, files = loginFiles(server), now: () => number = Date.now) {
+    /** The last knock on file, over whose connection the next login goes (lite/net/GameConnection.ts connect). */
+    let knock: number | undefined;
     return {
-        mayKnock: () => mayKnock(files, bot, Date.now),
-        mayLogIn: () => mayLogInQuickly(files, bot, Date.now),
+        mayKnock: () => {
+            knock = undefined;
+            let at: number | undefined;
+            const may = mayKnock(files, bot, () => (at = now()));
+            if (may === true) knock = at;
+            return may;
+        },
+        mayLogIn: () => {
+            const may = mayLogInQuickly(files, bot, now, knock);
+            if (may === true) knock = undefined;
+            return may;
+        },
         refused: (code: number, at: number) => void quickRefused(files, bot, code, at),
     };
 }

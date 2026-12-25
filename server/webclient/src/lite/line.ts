@@ -29,6 +29,11 @@ const UNANSWERED = 3;
 /** Another process holds the file of the logins for a moment: so long it is asked for again, and how often. */
 export const LOCKED_MS = 3_000;
 const LOCKED_AGAIN_MS = 300;
+/**
+ * So long a login waits for the server's count by device to clear, over all bots here: 20 s without another login, and the supervisor's
+ * login would come later. Never past GIVE_UP_MS.
+ */
+export const FULL_MS = 60_000;
 /** The server logs a player with no line out after 500 ticks (World.ts TIMEOUT_NO_CONNECTION): after that nothing hurries. */
 export const GIVE_UP_MS = 200_000;
 /** The server refuses a login that takes the player over within 10 s of the last one (LoginServer.ts TAKEOVER_MIN_MS). */
@@ -36,8 +41,6 @@ export const LOGIN_GAP_MS = 10_500;
 /** The logins of one process in WINDOW_MS after which it leaves the rest to its supervisor, which counts them (lib/supervise.ts). */
 export const MOST_LOGINS = 3;
 export const WINDOW_MS = 10 * 60_000;
-/** A second login in WINDOW_MS is only made if the one before held this long. */
-export const HELD_MS = 60_000;
 /** A process that did not get to run has not listened either: no look counts for more than this. */
 const MOST_A_LOOK_MS = 100;
 
@@ -55,11 +58,11 @@ export interface LineFile {
 /**
  * What the bots of this computer keep on file together, so that no server's login limit is reached: conductor/lib/login-turn.ts, which
  * the runner loads where LITE_LOGIN_TURN names it. A false leaves the login to the supervisor and its turn; `locked` is asked again for
- * LOCKED_MS, and is a false then.
+ * LOCKED_MS and `full` for FULL_MS, over the same connection, and is a false then.
  */
 export interface Turn {
     mayKnock(): boolean | 'locked';
-    mayLogIn(): boolean | 'locked';
+    mayLogIn(): boolean | 'locked' | 'full';
     /** Puts a refusal on file for the others; throws while it cannot. */
     refused(code: number, at: number): void;
 }
@@ -121,10 +124,9 @@ export class Logins {
         this.last = at;
     }
 
-    /** How long the next one waits after a line that broke at `brokeAt`; null where it is the supervisor's to make. */
-    wait(brokeAt: number, now: number): number | null {
-        const recent = this.again.filter(at => now - at < WINDOW_MS).length;
-        if (recent >= MOST_LOGINS || (recent > 0 && brokeAt - this.last < HELD_MS)) return null;
+    /** How long the next one waits; null where it is the supervisor's to make. */
+    wait(now: number): number | null {
+        if (this.again.filter(at => now - at < WINDOW_MS).length >= MOST_LOGINS) return null;
         return Math.max(0, this.last + LOGIN_GAP_MS - now);
     }
 }
@@ -153,17 +155,21 @@ export async function takeUp<S>(d: LineDeps<S>, logins: Logins, brokeAt: number)
     let unanswered = 0;
     let denied = false;
     /** The word of all bots here; it holds for nobody who has gone, or for a line that spoke, while the file was held. */
-    const allowed = async (ask: () => boolean | 'locked'): Promise<boolean> => {
-        let may = ask();
-        for (const end = d.now() + LOCKED_MS; may === 'locked' && d.now() < end; may = ask()) {
+    const allowed = async (ask: () => boolean | 'locked' | 'full'): Promise<boolean> => {
+        const fullEnd = Math.min(d.now() + FULL_MS, brokeAt + GIVE_UP_MS);
+        let lockedEnd = d.now() + LOCKED_MS;
+        for (;;) {
+            const may = ask();
+            if (typeof may === 'boolean') return may;
+            if (may === 'full') lockedEnd = d.now() + LOCKED_MS;
+            if (d.now() >= (may === 'full' ? fullEnd : lockedEnd)) return false;
             await d.sleep(LOCKED_AGAIN_MS);
             if (d.stopped() || spoke() || !(await d.kept())) return false;
         }
-        return may === true;
     };
     while (!d.stopped()) {
         if (spoke()) return 'spoke';
-        if (d.now() - brokeAt > GIVE_UP_MS || logins.wait(brokeAt, d.now()) === null) return 'leave';
+        if (d.now() - brokeAt > GIVE_UP_MS || logins.wait(d.now()) === null) return 'leave';
         if (!(await d.kept())) return 'leave';
         const abort = new AbortController();
         let timer = setTimeout(() => abort.abort(), TRY_MS);
@@ -181,7 +187,7 @@ export async function takeUp<S>(d: LineDeps<S>, logins: Logins, brokeAt: number)
                 if (d.stopped() || spoke()) return false;
                 const silent = d.silentMs();
                 const sure = silent === Infinity || (silent >= SILENT_MS && d.now() - ready >= READY_MS);
-                if (sure && logins.wait(brokeAt, d.now()) === 0) break;
+                if (sure && logins.wait(d.now()) === 0) break;
                 await d.sleep(20);
             }
             // it may have been waited for: who was there at the start of this try can have gone

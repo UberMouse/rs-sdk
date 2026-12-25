@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { AGAIN_MS, HELD_MS, LOCKED_MS, keeperLives, type LineDeps, LOGIN_GAP_MS, Logins, MOST_LOGINS, noOwnLogin, READY_MS, SILENT_MS, Silence, takeUp, TRY_MS, type Turn } from './line.js';
+import { AGAIN_MS, FULL_MS, GIVE_UP_MS, LOCKED_MS, keeperLives, type LineDeps, LOGIN_GAP_MS, Logins, MOST_LOGINS, noOwnLogin, READY_MS, SILENT_MS, Silence, takeUp, TRY_MS, type Turn } from './line.js';
 
 afterEach(() => void jest.useRealTimers());
 
@@ -106,6 +106,27 @@ describe('the turn of all bots here', () => {
         }
     });
 
+    test('a full count is waited for over the same connection, and ends in a no before the server logs the player out', async () => {
+        const clears = broken({ closed: true });
+        clears.deps.turn = turn({ mayLogIn: () => clears.at() >= 20_000 || 'full' });
+        expect(await clears.end()).toBe('in');
+        expect(clears.seen.tries).toEqual([0]);
+        expect(clears.seen.logins[0]).toBeLessThan(20_500);
+        const never = broken({ closed: true, turn: turn({ mayLogIn: () => 'full' }) });
+        expect(await never.end()).toBe('leave');
+        expect(never.at()).toBeLessThan(FULL_MS + 500);
+        const late = broken({ closed: true, turn: turn({ mayLogIn: () => 'full' }) });
+        const { open } = late.deps;
+        late.deps.open = (go, signal, knock) => (late.at() < GIVE_UP_MS - 10_000 ? Promise.reject(new Error('no line')) : open(go, signal, knock));
+        expect(await late.end()).toBe('leave');
+        expect(late.at()).toBeLessThan(GIVE_UP_MS + 500);
+        // a refusal of another bot meanwhile
+        const refused = broken({ closed: true });
+        refused.deps.turn = turn({ mayLogIn: () => (refused.at() < 5_000 ? 'full' : false) });
+        expect(await refused.end()).toBe('leave');
+        expect(refused.at()).toBeLessThan(5_500);
+    });
+
     test('the login goes on file before it is sent, and a byte on the old line then still keeps it back', async () => {
         const order: string[] = [];
         const b = broken({ closed: true, turn: turn({ mayLogIn: () => (order.push(`file ${b.seen.logins.length}`), true) }) });
@@ -178,17 +199,15 @@ describe('a line that closed', () => {
         expect(b.seen.logins[0]).toBeGreaterThanOrEqual(LOGIN_GAP_MS - 1_000);
     });
 
-    test('logins that do not hold, and more than a few, are left to the supervisor, which counts them', () => {
+    test('the next login only waits until it may take the player over; more than a few are left to the supervisor', () => {
         const l = new Logins(0);
-        l.sent(START);
-        expect(l.wait(START + HELD_MS - 1, START + HELD_MS)).toBeNull();
-        let at = START;
-        for (let i = 1; i < MOST_LOGINS; i++) {
-            at += HELD_MS;
-            expect(l.wait(at, at)).toBe(0);
+        for (let i = 0; i < MOST_LOGINS; i++) {
+            const at = START + i * 15_000;
+            expect(l.wait(at)).toBe(0);
             l.sent(at);
+            expect(l.wait(at + 5_000)).toBe(i < MOST_LOGINS - 1 ? LOGIN_GAP_MS - 5_000 : null);
         }
-        expect(l.wait(at + HELD_MS, at + HELD_MS)).toBeNull();
+        expect(l.wait(START + 60_000)).toBeNull();
     });
 });
 

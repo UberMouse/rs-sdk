@@ -5,6 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
     allowCommand,
+    clientTurn,
     endHold,
     endsForGood,
     endTry,
@@ -28,6 +29,7 @@ import {
 import { freshAlarm, look } from '../../lib/run-alarm';
 import { LoginRefused } from '../../lib/supervise';
 import { wakes } from '../../lib/wake';
+import { Logins, takeUp } from '../../../server/webclient/src/lite/line';
 
 const files = (): LoginFiles => ({ path: join(mkdtempSync(join(tmpdir(), 'turn-')), 'far.example.json') });
 const GATE = 'http://localhost:7801';
@@ -376,18 +378,87 @@ test('one file for a server however it is spelled, not in the cache; what an old
     expect(takeTurn(both, 'UberBot2', GATE, 100_000_000_001_000)).toEqual({ waitMs: 29_000 });
 });
 
-describe('a login of a client whose line broke', () => {
-    const MIN = 60_000;
-    const LATE = 100 * MIN;
+const MIN = 60_000;
+const LATE = 100 * MIN;
+/** `name` takes its line up at `at`; its login leaves 5 s after its knock. */
+const cut = (f: LoginFiles, name: string, at: number) => {
+    let now = at;
+    const turn = clientTurn('far.example', name, f, () => now);
+    return turn.mayKnock() === true && ((now += 5_000), turn.mayLogIn());
+};
 
+/** A clock for several clients at once: it goes on when all of them sleep. */
+function clock() {
+    let now = LATE;
+    const asleep: { at: number; wake: () => void }[] = [];
+    return {
+        now: () => now,
+        sleep: (ms: number) => new Promise<void>(wake => void asleep.push({ at: now + ms, wake })),
+        async run(until: Promise<unknown>) {
+            let over = false;
+            void until.finally(() => (over = true));
+            for (;;) {
+                await new Promise(r => setImmediate(r));
+                if (over) return;
+                const next = asleep.toSorted((a, b) => a.at - b.at)[0];
+                if (!next) continue;
+                asleep.splice(asleep.indexOf(next), 1);
+                now = Math.max(now, next.at);
+                next.wake();
+            }
+        },
+    };
+}
+
+/** Each of `names` is cut `cuts` ms after its last login, one cut after the other; when its logins went, from LATE. */
+async function play(names: string[], cuts: number[], f = files(), refuse?: number) {
+    const c = clock();
+    const went: Record<string, (number | 'leave')[]> = {};
+    const knocks: Record<string, number> = {};
+    const one = async (name: string) => {
+        const logins = new Logins(LATE - 3_600_000);
+        const turn = clientTurn('far.example', name, f, c.now);
+        went[name] = [];
+        knocks[name] = 0;
+        for (const ms of [0, ...cuts]) {
+            await c.sleep(ms);
+            const got = await takeUp<string>(
+                {
+                    now: c.now,
+                    sleep: c.sleep,
+                    silentMs: () => Infinity,
+                    stopped: () => false,
+                    kept: async () => true,
+                    refused: () => false,
+                    turn,
+                    open: async (go, _, knock) => {
+                        if (!(await knock())) throw new Error('given up');
+                        knocks[name]!++;
+                        if (!(await go())) throw new Error('given up');
+                        return 'in';
+                    },
+                },
+                logins,
+                c.now(),
+            );
+            went[name]!.push(got === 'leave' ? got : c.now() - LATE);
+            if (got === 'leave') return;
+            if (went[name]!.length === refuse) quickRefused(f, name, 16, c.now());
+        }
+    };
+    await c.run(Promise.all(names.map(one)));
+    return { went, knocks };
+}
+
+describe('a login of a client whose line broke', () => {
     test('is made at once while all bots here are at no more than half of the limits, this one counted in', () => {
         const f = files();
         // by device, of 5 with no pause of 15 s: the second goes, the third does not, nor before the pause is sure
         expect([0, 1, 2, 19_000].map(ms => mayLogInQuickly(f, `UberBot${ms}`, LATE + ms))).toEqual([
             true,
             true,
-            false,
-            false,
+            'full',
+            'full',
         ]);
         expect(mayLogInQuickly(f, 'UberBot4', LATE + 21_001)).toBe(true);
         // by address, of 30 with no pause of 60 s: a connection made ready counts, whether a login follows or not
@@ -400,7 +471,7 @@ describe('a login of a client whose line broke', () => {
     test('counts the logins the supervisors made, and they count it', () => {
         const f = files();
         for (const at of [0, 1_000]) endTry(f, 'UberBot1', null, LATE + at);
-        expect(mayLogInQuickly(f, 'UberBot2', LATE + 2_000)).toBe(false);
+        expect(mayLogInQuickly(f, 'UberBot2', LATE + 2_000)).toBe('full');
         expect(mayLogInQuickly(f, 'UberBot2', LATE + 30_000)).toBe(true);
         expect(takeTurn(f, 'UberBot3', GATE, LATE + 31_000)).toEqual({ waitMs: 29_000 });
         // connections alone fill the count too
@@ -415,7 +486,7 @@ describe('a login of a client whose line broke', () => {
                 const f = files();
                 await logsIn(f, name, LATE, 3_000);
                 expect(mayLogInQuickly(f, name, LATE + 14_000)).toBe(true);
-                expect(mayLogInQuickly(f, 'UberBot2', LATE + 15_000)).toBe(false);
+                expect(mayLogInQuickly(f, 'UberBot2', LATE + 15_000)).toBe('full');
             }
         });
 
@@ -424,10 +495,10 @@ describe('a login of a client whose line broke', () => {
             endTry(f, 'UberBot3', null, LATE - 5_000);
             // while it runs, longer than any pause
             await logsIn(f, 'other', LATE, 45_000, () =>
-                expect(mayLogInQuickly(f, 'UberBot2', LATE + 40_000)).toBe(false),
+                expect(mayLogInQuickly(f, 'UberBot2', LATE + 40_000)).toBe('full'),
             );
             // within 15 s of the one before it and of now, if it was sent at the start or at the end
-            expect(mayLogInQuickly(f, 'UberBot2', LATE + 46_000)).toBe(false);
+            expect(mayLogInQuickly(f, 'UberBot2', LATE + 46_000)).toBe('full');
         });
 
         test('counts twice by address: its client asks a second time after login code 6', async () => {
@@ -443,7 +514,84 @@ describe('a login of a client whose line broke', () => {
             const { logins } = onFile(f);
             expect(logins).toHaveLength(2);
             writeFileSync(f.path, JSON.stringify({ logins }));
-            expect(mayLogInQuickly(f, 'UberBot1', LATE + 14_000)).toBe(false);
+            expect(mayLogInQuickly(f, 'UberBot1', LATE + 14_000)).toBe('full');
+        });
+    });
+
+    describe('counts by address with its knock as one connection', () => {
+        test('four are four, and eight in one count make the next turn wait 65 s', () => {
+            const f = files();
+            const names = ['UberBot1', 'UberBot2', 'other'];
+            for (let i = 0; i < 7; i++) expect(cut(f, names[i % 3]!, LATE + i * 25_000)).toBe(true);
+            const last = LATE + 6 * 25_000 + 5_000;
+            expect(takeTurn(f, 'UberBot4', GATE, last)).toEqual({ waitMs: 30_000 });
+            expect(cut(f, 'other', last + 20_000)).toBe(true);
+            expect(takeTurn(f, 'UberBot4', GATE, last + 25_000)).toEqual({ waitMs: 65_000 });
+        });
+
+        test('no more than half the limit goes in one count, by what the server gets', () => {
+            const f = files();
+            const went = Array.from({ length: 16 }, (_, i) => cut(f, `UberBot${i}`, LATE + i * 25_000));
+            expect(went).toEqual([...Array(15).fill(true), false]);
+        });
+
+        test('a knock no login went over is one of its own, however near', () => {
+            const f = files();
+            let now = LATE;
+            const turn = clientTurn('far.example', 'UberBot1', f, () => now);
+            turn.mayKnock();
+            now += 1_000;
+            turn.mayKnock();
+            now += 1_000;
+            expect(turn.mayLogIn()).toBe(true);
+            const { logins, knocks, quick } = onFile(f);
+            expect(quick).toEqual([{ bot: 'UberBot1', at: LATE + 2_000, knock: LATE + 1_000 }]);
+            // these two and six more fill a count of eight
+            const more = Array.from({ length: 6 }, () => LATE + 3_000);
+            expect(turnWait([...logins, ...more], LATE + 3_000, knocks, quick)).toBe(65_000);
+            expect(turnWait([...logins, ...more.slice(1)], LATE + 3_000, knocks, quick)).toBe(30_000);
+        });
+
+        test('what an older build wrote counts as two', () => {
+            const quick = { bot: 'UberBot1', at: 5_000 };
+            const logins = [5_000, ...Array.from({ length: 6 }, () => 11_000)];
+            expect(turnWait(logins, 11_000, [0], [quick])).toBe(65_000);
+            expect(turnWait(logins, 11_000, [0], [{ ...quick, knock: 0 }])).toBe(30_000);
+        });
+    });
+
+    describe('by the client’s own loop (lite/line.ts)', () => {
+        test('one bot is back after a second cut, 5, 18 or 30 s after the first login', async () => {
+            for (const [ms, back] of [
+                [5_000, 10_500],
+                [18_000, 18_000],
+                [30_000, 30_000],
+            ] as const) {
+                const { went } = await play(['UberBot1'], [ms]);
+                expect(went.UberBot1![1]).toBeWithin(back, back + 100);
+            }
+        });
+
+        test('of two bots cut at once, who is over the count by device waits for it on its connection and goes', async () => {
+            for (const names of [
+                ['UberBot1', 'UberBot2'],
+                ['UberBot1', 'other'],
+            ])
+                for (const ms of [5_000, 18_000, 30_000]) {
+                    const { went, knocks } = await play(names, [ms]);
+                    const all = Object.values(went).map(w => w[1] as number);
+                    // both first logins are at 0: the count is clear at 20 s
+                    for (const at of all) expect(at).toBeWithin(Math.max(ms, 20_000), Math.max(ms, 20_000) + 700);
+                    expect(Object.values(knocks)).toEqual([2, 2]);
+                }
+        });
+
+        test('a fourth in ten minutes does not go, and a refusal in between stops all', async () => {
+            const { went } = await play(['UberBot1'], [30_000, 30_000, 30_000]);
+            expect(went.UberBot1).toEqual([0, 30_000, 60_000, 'leave']);
+            const f = files();
+            const both = await play(['UberBot1', 'other'], [18_000], f, 1);
+            expect(both.went).toEqual({ UberBot1: [0, 'leave'], other: ['leave'] });
         });
     });
 
@@ -488,7 +636,7 @@ describe('a login of a client whose line broke', () => {
         const f = files();
         takeTurn(f, 'UberBot1', GATE, LATE);
         expect(mayLogInQuickly(f, 'UberBot2', LATE + 66_000)).toBe(true);
-        expect(mayLogInQuickly(f, 'other', LATE + 67_000)).toBe(false);
+        expect(mayLogInQuickly(f, 'other', LATE + 67_000)).toBe('full');
     });
 
     test('that is refused beside an old try holds everybody until somebody has looked', async () => {
@@ -543,7 +691,7 @@ describe('a login of a client whose line broke', () => {
         for (const at of [LATE, LATE + 5_000]) {
             const f = files();
             writeFileSync(f.path, JSON.stringify({ logins: [at, at] }));
-            expect(mayLogInQuickly(f, 'UberBot1', LATE + 1_000)).toBe(false);
+            expect(mayLogInQuickly(f, 'UberBot1', LATE + 1_000)).toBe('full');
         }
         // the old file's copy of the same login is no second one
         const both: LoginFiles = { path: files().path, old: files().path };
@@ -604,7 +752,7 @@ describe('a login of a client whose line broke', () => {
                 ).text(),
             ),
         );
-        expect(said.map(x => x.trim()).toSorted()).toEqual(['false', 'false', 'true']);
+        expect(said.map(x => x.trim()).toSorted()).toEqual(['full', 'full', 'true']);
         expect(onFile(f).logins).toHaveLength(2);
     });
 });
