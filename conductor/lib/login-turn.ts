@@ -234,13 +234,16 @@ const SET_BACK_MS = 10 * 60_000;
 export const QUICK_LOGINS = 3;
 export const QUICK_WINDOW_MS = 10 * 60_000;
 
+/** Whether another bot's login may be under way. One later than now, of a clock since set back, may be; one without an end is not for longer. */
+const underWay = ({ trying }: LoginFile, bot: string, now: number): boolean =>
+    trying !== undefined && trying.bot !== bot && now - trying.at <= START_MOST_MS;
 /**
- * Whether a client whose line broke in the game may log in beside what is on file: not after a refusal, nor while another bot's login may
- * be under way. One that nobody ended in START_MOST_MS is not: its supervisor is gone, and this player may stand in a fight. The note
- * stays, and holds the supervisors as before. One later than now, of a clock since set back, is not old.
+ * What keeps a client whose line broke in the game from its login: a refusal on file, and another's login under way, whose end only a
+ * bot that is no UberBot waits for (`busy`). Past START_MOST_MS the note of one says no more than that its supervisor is gone, and this
+ * player may stand in a fight. It stays, and holds the supervisors as before.
  */
-const free = ({ hold, trying }: LoginFile, bot: string, now: number): boolean =>
-    !hold && (!trying || trying.bot === bot || now - trying.at > START_MOST_MS);
+const inTheWay = (file: LoginFile, bot: string, now: number): false | 'busy' | null =>
+    file.hold ? false : underWay(file, bot, now) ? !isUberBot(bot) && 'busy' : null;
 
 const setBack = (at: number, now: number): number => (at > now && at - now < SET_BACK_MS ? now : at);
 const spanSetBack = (s: Span, now: number): Span => ({ ...s, at: setBack(s.at, now), end: setBack(s.end, now) });
@@ -282,15 +285,15 @@ function processStart(pid: number): string | undefined {
     }
 }
 const lives = (f: First | null): boolean => typeof f?.start === 'string' && processStart(f.pid) === f.start;
+/** Whether `bot` is an UberBot while a client plays whose logins go first. */
+const afterOthers = (file: LoginFile, bot: string): boolean =>
+    isUberBot(bot) && Array.isArray(file.first) && file.first.some(lives);
 /**
  * Whether an UberBot leaves the last place in the count by device: it does while a client that goes first plays, and an UberBot, or a
  * login that nothing says whose it was, has one already. So a cut that hits all of them leaves that client a place, whoever asks first.
  */
 const leavesPlace = (file: LoginFile, bot: string, count: readonly Span[]): boolean =>
-    isUberBot(bot) &&
-    count.some(s => s.bot === undefined || isUberBot(s.bot)) &&
-    Array.isArray(file.first) &&
-    file.first.some(lives);
+    count.some(s => s.bot === undefined || isUberBot(s.bot)) && afterOthers(file, bot);
 
 /** `locked`: another process holds the file, which can be over in a moment. */
 type Yes = boolean | 'locked';
@@ -303,10 +306,13 @@ const quickly = <T>(files: LoginFiles, edit: (file: LoginFile) => T): T | Yes =>
     }
 };
 /** Whether a client may ask the server for a login now, which is then on file whatever comes of it. */
-export const mayKnock = (files: LoginFiles, bot: string, when: Now): Yes =>
-    quickly(files, file => {
+export const mayKnock = (files: LoginFiles, bot: string, when: Now): Yes | 'busy' =>
+    quickly(files, (file): boolean | 'busy' => {
         const now = timeOf(when);
-        if (!free(file, bot, now) || byAddress(file, now) >= QUICK_BY_ADDRESS) return false;
+        // room for as many logins as the client that goes first may make
+        if (byAddress(file, now) >= QUICK_BY_ADDRESS - (afterOthers(file, bot) ? QUICK_LOGINS : 0)) return false;
+        const way = inTheWay(file, bot, now);
+        if (way !== null) return way;
         file.knocks = [...(file.knocks ?? []).filter(at => now - at < KEPT_MS), now];
         return true;
     });
@@ -314,13 +320,15 @@ export const mayKnock = (files: LoginFiles, bot: string, when: Now): Yes =>
  * Whether a client that has knocked, at `knock`, may log in by itself now, which is then on file whatever comes of it. `full`: only the
  * count by device is in the way, which is clear DEVICE_CLEARS_MS after the last login of any bot here, or an UberBot leaves its last place to a bot that is none.
  */
-export const mayLogInQuickly = (files: LoginFiles, bot: string, when: Now, knock?: number): Yes | 'full' =>
-    quickly(files, (file): boolean | 'full' => {
+export const mayLogInQuickly = (files: LoginFiles, bot: string, when: Now, knock?: number): Yes | 'full' | 'busy' =>
+    quickly(files, (file): boolean | 'full' | 'busy' => {
         const now = timeOf(when);
         // kept as long as its knock and its login: without this the two would count as two
         const quick = (file.quick ?? []).filter(q => now - q.at < KEPT_MS);
         const its = quick.filter(q => q.bot === bot && now - q.at < QUICK_WINDOW_MS);
-        if (!free(file, bot, now) || its.length >= QUICK_LOGINS) return false;
+        if (its.length >= QUICK_LOGINS) return false;
+        const way = inTheWay(file, bot, now);
+        if (way !== null) return way;
         // the count by address was asked at its knock
         const count = byDevice(file, now);
         if (count.length >= QUICK_BY_DEVICE || leavesPlace(file, bot, count)) return 'full';

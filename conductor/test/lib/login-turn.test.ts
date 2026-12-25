@@ -412,7 +412,13 @@ function clock() {
 }
 
 /** Each of `names` is cut `cuts` ms after its last login, one cut after the other; when its logins went, from LATE. */
-async function play(names: string[], cuts: number[], f = files(), refuse?: number) {
+async function play(
+    names: string[],
+    cuts: number[],
+    f = files(),
+    refuse?: number,
+    beside?: (c: ReturnType<typeof clock>) => unknown,
+) {
     const c = clock();
     const went: Record<string, (number | 'leave')[]> = {};
     const knocks: Record<string, number> = {};
@@ -447,6 +453,7 @@ async function play(names: string[], cuts: number[], f = files(), refuse?: numbe
             if (went[name]!.length === refuse) quickRefused(f, name, 16, c.now());
         }
     };
+    beside?.(c);
     await c.run(Promise.all(names.map(one)));
     return { went, knocks };
 }
@@ -621,6 +628,27 @@ describe('a login of a client whose line broke', () => {
             expect(ask(f, 'main', 20_003)).toBe(true);
         });
 
+        test('it waits for the end of a login under way, and goes unless that was refused', async () => {
+            for (const code of [null, 16]) {
+                const f = withMain();
+                takeTurn(f, 'UberBot1', GATE, LATE - 1_000);
+                const got = await play(['main', 'UberBot2'], [], f, undefined, c =>
+                    c.sleep(8_000).then(() => endTry(f, 'UberBot1', code, c.now())),
+                );
+                expect(got.went.UberBot2).toEqual(['leave']);
+                expect(got.went.main![0]).toEqual(code === null ? expect.any(Number) : 'leave');
+                if (code === null) expect(got.went.main![0]).toBeWithin(8_000, 8_400);
+                expect(got.knocks.main).toBe(code === null ? 1 : 0);
+            }
+        });
+
+        test('the UberBots leave it room for its three logins in the count by address', () => {
+            const f = withMain();
+            const knock = (name: string, i: number) => mayKnock(f, name, LATE + i * 100);
+            expect(Array.from({ length: 12 }, (_, i) => knock('UberBot1', i)).filter(Boolean)).toHaveLength(11);
+            expect([12, 13, 14, 15].map(i => knock('main', i))).toEqual([true, true, true, false]);
+        });
+
         test('an UberBot that its supervisor has just started has its place by that', async () => {
             const f = withMain();
             await logsIn(f, 'UberBot1', LATE, 3_000);
@@ -691,9 +719,11 @@ describe('a login of a client whose line broke', () => {
                 const f = files();
                 takeTurn(f, 'UberBot1', GATE, LATE);
                 const { trying } = onFile(f);
-                expect(may(f, name, LATE + 64_000)).toBe(false);
+                // one that is no UberBot waits for its end
+                const no = isUberBot(name) ? false : 'busy';
+                expect(may(f, name, LATE + 64_000)).toBe(no);
                 // the clock was set back: nothing says how old it is
-                expect(may(f, name, LATE - 60 * MIN)).toBe(false);
+                expect(may(f, name, LATE - 60 * MIN)).toBe(no);
                 expect(may(f, name, LATE + 66_000)).toBe(true);
                 // the note stays, and a supervisor waits for it as ever
                 expect(onFile(f).trying).toEqual(trying);

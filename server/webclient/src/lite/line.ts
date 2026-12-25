@@ -58,11 +58,11 @@ export interface LineFile {
 /**
  * What the bots of this computer keep on file together, so that no server's login limit is reached: conductor/lib/login-turn.ts, which
  * the runner loads where LITE_LOGIN_TURN names it. A false leaves the login to the supervisor and its turn; `locked` is asked again for
- * LOCKED_MS and `full` for FULL_MS, over the same connection, and is a false then.
+ * LOCKED_MS, `full` (a count of the server's) and `busy` (another's login) for FULL_MS, over the same connection, and is a false then.
  */
 export interface Turn {
-    mayKnock(): boolean | 'locked';
-    mayLogIn(): boolean | 'locked' | 'full';
+    mayKnock(): boolean | 'locked' | 'busy';
+    mayLogIn(): boolean | 'locked' | 'full' | 'busy';
     /** Puts a refusal on file for the others; throws while it cannot. */
     refused(code: number, at: number): void;
 }
@@ -155,14 +155,14 @@ export async function takeUp<S>(d: LineDeps<S>, logins: Logins, brokeAt: number)
     let unanswered = 0;
     let denied = false;
     /** The word of all bots here; it holds for nobody who has gone, or for a line that spoke, while the file was held. */
-    const allowed = async (ask: () => boolean | 'locked' | 'full'): Promise<boolean> => {
+    const allowed = async (ask: () => boolean | 'locked' | 'full' | 'busy'): Promise<boolean> => {
         const fullEnd = Math.min(d.now() + FULL_MS, brokeAt + GIVE_UP_MS);
         let lockedEnd = d.now() + LOCKED_MS;
         for (;;) {
             const may = ask();
             if (typeof may === 'boolean') return may;
-            if (may === 'full') lockedEnd = d.now() + LOCKED_MS;
-            if (d.now() >= (may === 'full' ? fullEnd : lockedEnd)) return false;
+            if (may !== 'locked') lockedEnd = d.now() + LOCKED_MS;
+            if (d.now() >= (may === 'locked' ? lockedEnd : fullEnd)) return false;
             await d.sleep(LOCKED_AGAIN_MS);
             if (d.stopped() || spoke() || !(await d.kept())) return false;
         }

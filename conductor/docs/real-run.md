@@ -197,6 +197,9 @@ start one over and over by hand.
 After a crash during a login (`WATCHDOG <bot> login-note`, `loginNote` in `alarm.json`): look at the hiscores or the gateway whether the
 bot is in the game, and at the last login's answer in its `lite-client.log`, then `bun conductor/tools/bots.ts allow`; never `allow` after a refusal.
 
+A client whose line is cut logs in again by itself, the real run's before the UberBots'. Known limit: if an UberBot did so just before the
+real run, and the real run is cut again within 20 s, it is back up to about 10 s later. Safe is no companion on the public server during the real run.
+
 What needs root, and so the person's own configuration:
 
 - `oom_score_adj` under 0 for the run. `earlyoom` and the kernel then never pick it.
