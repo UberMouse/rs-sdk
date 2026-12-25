@@ -93,6 +93,12 @@ describe('walks round the black dragons', () => {
         expect(there.run).toMatchObject({ kind: 'returned', value: { ok: true } });
     });
 
+    test('from their south side the way to the Hellhounds is the east one too', async () => {
+        const { run, on } = await walked({ x: 2851, z: 9805 }, { x: 2859, z: 9845 });
+        expect(run).toMatchObject({ kind: 'returned', value: { ok: true } });
+        expect(on.filter(seen)).toEqual([]);
+    });
+
     test('with the east way shut the walk goes through, and says so once', async () => {
         // A crowd across the east way.
         const crowd = Array.from({ length: 40 }, (_, i) => ({ x: 2850 + i, z: 9820 }));
@@ -125,5 +131,20 @@ describe('entersShunned', () => {
         expect(entersShunned(1, near, [far])).toBe(false);
         expect(entersShunned(0, near, [{ x: near.x, z: 9900 }])).toBe(false);
         expect(entersShunned(0, AMONG_DRAGONS, [far])).toBe(false);
+    });
+});
+
+describe('shunnedEdges', () => {
+    const [west, east] = [
+        { x: BLACK_DRAGONS.minX - 5, z: 9825 },
+        { x: BLACK_DRAGONS.maxX + 5, z: 9825 },
+    ];
+
+    test('none for a route past it, on another floor, or with an end inside it', () => {
+        const north = { x: west.x, z: BLACK_DRAGONS.maxZ + 3 };
+        expect(shunnedEdges(0, north, { ...north, x: east.x }, [{ ...north, x: east.x }])).toEqual([]);
+        expect(shunnedEdges(1, west, east, [east])).toEqual([]);
+        expect(shunnedEdges(0, AMONG_DRAGONS, east, [east])).toEqual([]);
+        expect(shunnedEdges(0, west, AMONG_DRAGONS, [AMONG_DRAGONS])).toEqual([]);
     });
 });

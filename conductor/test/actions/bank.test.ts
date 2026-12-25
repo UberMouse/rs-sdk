@@ -108,6 +108,13 @@ describe('openBank', () => {
         expect(sends).toEqual([{ type: 'interactNpc', npcIndex: 7, optionIndex: 2, reason: 'Bank Banker' }]);
     });
 
+    test("a can't-reach message from before the send is not an answer to it", async () => {
+        const old = idle.message("I can't reach that!");
+        const { result, driver } = await runOp(old.series(1), openBank);
+        expect(result).toMatchObject({ ok: false, reason: 'timeout' });
+        expect(driver.state().tick).toBe(OPEN_BANK_WAIT_TICKS);
+    });
+
     test('an open the server dropped is sent again once the bot has stood still, not after the whole wait', async () => {
         let opens = 0;
         const { result, driver } = await runOp(idle.series(1), openBank, {
@@ -353,6 +360,14 @@ describe('withBank', () => {
         expect(driver.state().bank.isOpen).toBe(false);
     });
 
+    test('cancelled mid-open with no bank showing, one close is still sent', async () => {
+        const driver = asDriver([idle.build(), hurt(idle).tick(1).build()]);
+        const r = await interpret(withBank(driver, deposit(driver, LOGS)), { driver, guards: [lowHp] });
+        expect(r).toMatchObject({ kind: 'aborted', by: 'low-hp' });
+        expect(sendsOf(driver)).toEqual(['Bank Bank booth', 'close bank (open not confirmed)', 'eat']);
+        expect(driver.state().tick).toBe(1 + CLEANUP_CLOSE_WAIT_TICKS);
+    });
+
     test('a body that throws still closes the bank, and the error propagates', async () => {
         const driver = asDriver([opened.build()]);
         const body = (function* () {
@@ -578,6 +593,22 @@ describe('transfer', () => {
         expect([...perTick.values()]).toEqual([12, 17]);
         expect(sends.slice(-5)).toEqual(Array.from({ length: 5 }, () => walk));
         expect(sends.some(a => a.type === 'closeModal')).toBe(false);
+    });
+
+    test('a send of what had not gone yet is not a resend: a lost packet is still sent once more', async () => {
+        let dropped = false;
+        const perTick = new Map<number, number>();
+        const { result } = await runOp(many.series(1), ctx => transfer(ctx, fourOfEach(many)), {
+            react: counting(perTick, (a, s) => {
+                if (a.type === 'bankWithdraw' && !dropped) {
+                    dropped = true;
+                    return undefined;
+                }
+                return bankWorld(a, s);
+            }),
+        });
+        expect(result.map(r => r.ok)).toEqual(Array(6).fill(true));
+        expect([...perTick.values()]).toEqual([20, 4, 1]);
     });
 
     test('what was lost with the game client goes to the next one', async () => {

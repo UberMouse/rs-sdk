@@ -94,4 +94,8 @@ describe('a gate the account may not pass', () => {
         expect(w.result).toMatchObject({ ok: false, reason: 'no-path' });
         expect(w.opens).toBe(0);
     });
+
+    test('with the quest done the walk opens it', async () => {
+        expect((await walk('done')).opens).toBeGreaterThan(0);
+    });
 });

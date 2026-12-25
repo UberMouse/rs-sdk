@@ -42,6 +42,18 @@ describe('payToll', () => {
         expect(r.sends[1]).toMatchObject({ optionIndex: 2 });
     });
 
+    test('from the east side it ends on the west side', async () => {
+        const r = await runOp(states(base(3268)), ctx => payToll(ctx), {
+            react: a =>
+                isOpen(a)
+                    ? s => world(s).dialog({ options: choice }).build()
+                    : a.type === 'clickDialogOption'
+                      ? toX(3267)
+                      : undefined,
+        });
+        expect(r.result).toEqual({ ok: true });
+    });
+
     test('a free pass (no choice) just crosses', async () => {
         const r = await runOp(states(), ctx => payToll(ctx), { react: a => (isOpen(a) ? toX(3268) : undefined) });
         expect(r.result).toEqual({ ok: true });
@@ -96,6 +108,31 @@ describe('payToll', () => {
             'clickDialogOption',
         ]);
         expect(r.sends[3]).toMatchObject({ optionIndex: 2 });
+    });
+
+    test('a stale continue page at the start is clicked before the Open click', async () => {
+        const w = base(3268).dialog({ text: 'Old page', options: ['Click here to continue'] });
+        const r = await runOp(states(w, 30), ctx => payToll(ctx), {
+            react: a =>
+                a.type === 'clickDialogOption' && a.reason === 'continue dialog'
+                    ? s => world(s).dialog(false).build()
+                    : isOpen(a)
+                      ? s => world(s).dialog({ options: choice }).build()
+                      : a.type === 'clickDialogOption'
+                        ? toX(3267)
+                        : undefined,
+        });
+        expect(r.result).toEqual({ ok: true });
+        expect(r.sends.map(s => s.type)).toEqual(['clickDialogOption', 'interactLoc', 'clickDialogOption']);
+        expect(r.sends[2]).toMatchObject({ optionIndex: 2 });
+    });
+
+    test('a choice already open at the start is answered without another Open click', async () => {
+        const r = await runOp(states(base(3267).dialog({ options: choice }), 30), ctx => payToll(ctx), {
+            react: a => (a.type === 'clickDialogOption' ? toX(3268) : undefined),
+        });
+        expect(r.result).toEqual({ ok: true });
+        expect(r.sends.map(s => s.type)).toEqual(['clickDialogOption']);
     });
 
     test('a stale continue page that never clears is no-dialog, with no Open click sent', async () => {

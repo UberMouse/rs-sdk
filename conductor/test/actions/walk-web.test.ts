@@ -1,3 +1,4 @@
+import { interpret } from '../../core/interpret';
 import { describe, expect, test } from 'bun:test';
 import { OP_ALONE } from '../../actions/context';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
@@ -114,6 +115,12 @@ describe('walkTo: slashable webs', () => {
         );
     });
 
+    test('a slash the server says it cannot reach is out of reach, not retried as a failed cut', async () => {
+        const w = await walk(slashAnswers('cant-reach', 'cut'));
+        expect(w.result.ok).toBe(true);
+        expect(w.logs).toContain('walk: door at (3210, 3205) out of reach (attempt 1/3)');
+    });
+
     test('a route crossing a Wilderness web from outside to outside is no-path, and nothing is slashed', async () => {
         const wildWeb = door(3147, 3727);
         const from = { x: 3147, z: 3500 };
@@ -144,6 +151,21 @@ describe('walkTo: slashable webs', () => {
         const sends = driver.commands.flatMap(c => (c.type === 'send' ? [c.action.reason] : []));
         expect(sends).not.toContain('Slash Web');
     });
+
+    test('a web already slashed is walked through with no Slash sent', async () => {
+        const driver = new TimelineDriver(
+            world().player({ at: START }).loc('Slashed web', WEB.x, WEB.z, { id: SLASHED_ID, options: [] }).series(1),
+            { react: walking(() => undefined, blocked) },
+        );
+        const run = await interpret(
+            walkTo({ ...OP_ALONE, state: () => driver.state(), pathfinder: route }, DEST.x, DEST.z, 0),
+            {
+                driver,
+            },
+        );
+        expect(run.kind === 'returned' && run.value.ok).toBe(true);
+        expect(driver.commands.flatMap(c => (c.type === 'send' ? [c.action.reason] : []))).not.toContain('Slash Web');
+    });
 });
 
 const at = (x: number, z: number) => ({ x, z, level: 0 });
@@ -156,6 +178,14 @@ describe('withDoorStops', () => {
             at(3210, 9899),
             at(3210, 9898),
             at(3210, 9894),
+        ]);
+    });
+
+    test('a web at the end of a run gets the waypoint before it', () => {
+        expect(withDoorStops([at(3210, 9902), at(3210, 9898)])).toEqual([
+            at(3210, 9902),
+            at(3210, 9899),
+            at(3210, 9898),
         ]);
     });
 });

@@ -73,6 +73,12 @@ describe('a hand-over with the partner', () => {
         expect(t.pack).toContain('arravcertificate');
     });
 
+    test.each([1, 2, 3])('goes through with every click %i ticks late', async late => {
+        const { result, t } = await play(table({ other: honest([]), lag: () => late }), KEY);
+        expect(result.ok).toBe(true);
+        expect(t.made?.bot).toHaveLength(2);
+    });
+
     test('the second screen is accepted only after it was read as agreed on two ticks', async () => {
         let since: number | null = null;
         let acceptedAt: number | null = null;

@@ -70,6 +70,13 @@ describe('passGate', () => {
         expect(r.result).toEqual({ ok: true });
         expect(r.sends.map(s => s.type)).toEqual(['interactLoc']);
     });
+
+    test('outward, a gate that stays shut times out after `attempts` Open clicks', async () => {
+        const w = south.player({ at: NORTH });
+        const r = await runOp(states(w, 2 * (GATE_DIALOG_TICKS + 2)), ctx => passGate(ctx, GNOME_GATE, 'out', 2));
+        expect(r.result).toMatchObject({ ok: false, reason: 'timeout' });
+        expect(r.sends.filter(isOpen)).toHaveLength(2);
+    });
 });
 
 const box = (x: number, z: number) => x >= 10 && x <= 20 && z >= 10 && z <= 20;

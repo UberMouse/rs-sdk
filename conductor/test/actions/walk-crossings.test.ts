@@ -168,6 +168,12 @@ describe('walkTo through moves', () => {
         expect(w.sends).toEqual(['use Air talisman on Mysterious ruins', 'Walk-across Log balance']);
         expect(w.logs.some(l => /refused: .*Nothing interesting happens/.test(l))).toBe(true);
     });
+
+    test('with no other way left it is cross-failed, saying why', async () => {
+        const w = await walk(base.inv('Air talisman').build(), island([talisman()]), game({ refuse: true }));
+        expect(w.result).toMatchObject({ ok: false, reason: 'cross-failed' });
+        expect(w.result.message).toContain('Nothing interesting happens');
+    });
 });
 
 /** Open ground except that the east side cannot be walked to (the blocked column), so only a crossing gets there. */
@@ -360,6 +366,22 @@ describe('walkTo with a bank detour', () => {
         expect(sim.result.status).toBe('done');
         expect(sim.sends.filter(s => s === 'Use Bank booth')).toHaveLength(1);
         expect(sim.sends.filter(s => s === 'Walk-across Log balance')).toHaveLength(2);
+    });
+
+    test('a later walk in the same run plans on the count the withdraw left: the one spent talisman, none', async () => {
+        const spent = talisman();
+        spent.requires = [['consume:air_talisman:1']];
+        const sim = await simulate(walks, {
+            timeline: [base.build()],
+            react: game({ banked: [...TALISMAN, { name: 'Logs', count: 5 }], spent: true }),
+            walkWorld: island([spent, logBalance]),
+            bank: { 'Air talisman': 1 },
+        });
+        expect(sim.result.status).toBe('done');
+        expect(sim.sends.filter(s => s === 'Use Bank booth')).toHaveLength(1);
+        expect(sim.sends.filter(s => s === 'withdraw Air talisman')).toHaveLength(1);
+        expect(sim.sends.filter(s => s === 'use Air talisman on Mysterious ruins')).toHaveLength(1);
+        expect(sim.sends.filter(s => s === 'Walk-across Log balance')).toHaveLength(1);
     });
 });
 

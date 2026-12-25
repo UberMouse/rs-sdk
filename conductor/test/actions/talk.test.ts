@@ -67,6 +67,15 @@ describe('converse', () => {
         expect(result.ok ? '' : result.message).toBe('a choice came after all 1 were answered: "c" | "d"');
     });
 
+    test('the dialog closing with choices left fails closed-early', async () => {
+        const { result } = await run([[], null], [/a/]);
+        expect(result).toEqual({
+            ok: false,
+            reason: 'closed-early',
+            message: 'the dialog closed after 0 of 1 choices (next: /a/)',
+        });
+    });
+
     describe('a `maybe` choice', () => {
         const choices: Answer[] = [/first/, { maybe: /second/ }, /third/];
 
@@ -78,6 +87,13 @@ describe('converse', () => {
             expect(two.result).toMatchObject({ ok: true });
             expect(clickIndexes(two.sends)).toHaveLength(2);
             expect(two.progress).toEqual({ answered: 3 });
+        });
+
+        test('leaves a page that answers to neither a failure, with nothing clicked', async () => {
+            const r = await run(menus('first', 'else', 'third'), choices);
+            expect(r.result).toMatchObject({ ok: false, reason: 'missing-option' });
+            expect((r.result as { message: string }).message).toContain('/second/ or /third/');
+            expect(clickIndexes(r.sends)).toHaveLength(1);
         });
 
         test('does not let the choice after it go unasked', async () => {
@@ -219,6 +235,11 @@ describe('converse with burst', () => {
         expect(pressed).toEqual([0, 1, 2, 3, 4]);
         const choices = sends.filter(a => a.type === 'clickDialogOption' && a.reason === 'dialog choice');
         expect(choices.map(a => a.type === 'clickDialogOption' && a.ahead)).toEqual([undefined, undefined]);
+    });
+    test('a choice nobody expected still stops the talk on its page', async () => {
+        const { result, pressed } = await bursting([GO, ['A', 'B'], null], []);
+        expect(result).toMatchObject({ ok: false, reason: 'unexpected-choice' });
+        expect(pressed).toEqual([0]);
     });
     test('a level-up box is clicked alone', async () => {
         const { sends } = await bursting([GO, null], [], () => 'Congratulations, you just advanced an attack level.');

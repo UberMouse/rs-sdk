@@ -98,12 +98,31 @@ describe('walkTo through the Al Kharid toll gate', () => {
         expect(r.state.inventory.find(i => /coins/i.test(i.name))?.count).toBe(90);
     });
 
+    test('east to west pays too', async () => {
+        const r = await walk(EAST, WEST, 10);
+        expect(r.result.ok).toBe(true);
+        expect(r.at).toEqual(WEST);
+        expect(r.tolls()).toBe(1);
+    });
+
+    test('a bot that is let through free (no choice) just arrives', async () => {
+        const r = await walk(WEST, EAST, 50, { free: true });
+        expect(r.result.ok).toBe(true);
+        expect(r.tolls()).toBe(0);
+    });
+
     test('with under 10 coins the route avoids the gate and no Open is sent', async () => {
         const r = await walk(WEST, EAST, 9);
         expect(r.result.ok).toBe(true);
         expect(r.at).toEqual(EAST);
         expect(r.sends.some(a => a.type === 'interactLoc')).toBe(false);
         expect(r.pf.queries[0]!.avoid.map(d => d.z).sort()).toEqual([3227, 3228]);
+    });
+
+    test('with no coins at all it also goes round', async () => {
+        const r = await walk(EAST, WEST, 0);
+        expect(r.result.ok).toBe(true);
+        expect(r.sends.some(a => a.type === 'interactLoc')).toBe(false);
     });
 });
 
@@ -126,5 +145,11 @@ describe('walkTo a destination on the bot own side whose route goes through the 
         expect(r.result.ok).toBe(true);
         expect(r.tolls()).toBe(1);
         expect(r.sends.filter(a => a.type === 'interactLoc')).toHaveLength(1);
+    });
+
+    test('with no coins it asks for a route round the gate instead', async () => {
+        const r = await walk(EAST, NORTH_EAST, 5, { pathfinder: loop() });
+        expect(r.sends.some(a => a.type === 'interactLoc')).toBe(false);
+        expect(r.pf.queries[0]!.avoid.map(d => d.z).sort()).toEqual([3227, 3228]);
     });
 });

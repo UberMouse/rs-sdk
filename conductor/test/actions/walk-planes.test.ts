@@ -98,6 +98,12 @@ describe('walkTo across levels: failures', () => {
         expect(w.options).toEqual([1]);
     });
 
+    test('a staircase out of sight is climb-failed, saying no loc', async () => {
+        const w = await walk({ ...castleGround(), nearbyLocs: [] }, 3207, 3212, { level: 1 });
+        expect(w.result).toMatchObject({ ok: false, reason: 'climb-failed' });
+        expect(w.result.message).toContain('in sight');
+    });
+
     test('a step with no ticks left is no-time; running out on the way is an advancing timeout', async () => {
         const none = await walk(castleGround(), 3207, 3212, { level: 1, stepBudget: 3 });
         expect(none.result).toMatchObject({ ok: false, reason: 'no-time' });
@@ -210,6 +216,13 @@ const inMine = (x = 3058, z = 9776) => ({
 });
 
 describe('walkTo out of the mine and to the tower basement', () => {
+    test('mine to Falador: to the stairs, up, then along the surface', async () => {
+        const w = await walk(inMine(3050, 9780), 3000, 3376, { react: mineAndTower });
+        expect(w.result.ok).toBe(true);
+        expect(w.options).toEqual([1]);
+        expect(w.at.z).toBeLessThan(6400);
+        expect(w.paths.queries[0]).toMatchObject({ to: { x: 3058, z: 9776 } });
+    });
     test('mine to the basement: up the stairs, across the surface, down the ladder', async () => {
         const w = await walk(inMine(), 3104, 9577, { react: mineAndTower });
         expect(w.result).toEqual({ ok: true, message: expect.any(String) });
@@ -367,6 +380,13 @@ describe('the level of a destination given without one', () => {
         const near = { x: 3222, z: 3227 };
         const w = await walks(castleGround(), [near, near], { between: upstairs });
         expect(w.results.map(r => r.ok)).toEqual([true, true]);
+        expect(w.options).toEqual([]);
+        expect(w.level).toBe(1);
+    });
+
+    test('another destination is settled anew', async () => {
+        const w = await walks(castleGround(), [FAR, { x: LANDING.x + 5, z: LANDING.z }], { between: upstairs });
+        expect(w.results[1]!.ok).toBe(true);
         expect(w.options).toEqual([]);
         expect(w.level).toBe(1);
     });
