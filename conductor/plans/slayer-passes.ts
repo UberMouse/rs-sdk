@@ -3,21 +3,12 @@
 // about 300 ticks (slyrec3, 2026-12-24).
 import { place } from '@conductor/lib/places';
 import { ROPES } from '@conductor/plans/lib/ironman';
+import { SHANTAY_PASS } from '@conductor/plans/lib/slayer-wares';
 import { stockPlan } from '@conductor/plans/lib/stock';
 
 export default stockPlan(
     'slayer-passes',
     `Bank ${ROPES} Shantay passes at Al Kharid for the Kalphite tasks`,
-    [
-        {
-            item: 'Shantay pass',
-            count: () => ROPES,
-            npc: 'Shantay',
-            at: { x: 3304, z: 3123 },
-            stock: ROPES,
-            price: 10,
-            stackable: true,
-        },
-    ],
+    [{ ...SHANTAY_PASS, stackable: true }],
     place('bank:al-kharid-bank').area(5),
 );
