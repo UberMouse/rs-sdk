@@ -51,6 +51,9 @@ const banked = (w: W, items: string[]): W => {
     next.pack = next.pack.filter(e => !items.includes(e));
     return next;
 };
+/** Among the dragons of the enclave. */
+const amid = (states: typeof whole.states) =>
+    states.filter(({ phase }) => phase.startsWith('shaman-') || phase === 'rock');
 
 describe('watchtower from the states of a run', () => {
     // the plan reads these lines: an upgrade of the game that words them anew blinds it
@@ -168,6 +171,16 @@ describe('watchtower from the states of a run', () => {
             ).toEqual([]),
         60_000,
     );
+    // no dragon breathes fire on paper, so no sweep misses it
+    test('the shield is worn among the dragons, in a plain run and after a death there', () => {
+        const first = amid(whole.states)[0]!.world;
+        for (const states of [whole.states, play(watchtower, dead(watchtower, first)).states]) {
+            const there = amid(states);
+            expect(there.length).toBeGreaterThan(5);
+            for (const { phase, world: w } of there)
+                expect([phase, w.worn.includes('antidragonbreathshield')]).toEqual([phase, true]);
+        }
+    });
     test('the shamans’ crystal in the bank is fetched there, and the robe left alone', () => {
         const w = without(whole.states.find(s => s.phase === 'crystals-ladder')!.world, CRYSTALS[2]!);
         w.bits.banked = [CRYSTALS[2]!];
