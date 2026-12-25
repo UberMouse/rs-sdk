@@ -13,9 +13,11 @@ const loaded = await Promise.all(
         .filter(f => f.endsWith('.ts'))
         .map(async f => [f, ((await import(join(dir, f))) as { default: PlanDef }).default] as const),
 );
+const declaring = loaded.filter(([, plan]) => plan?.progress);
+if (!declaring.length) throw new Error('no plan with a progress signature found');
 
 describe('plans declaring a progress signature', () => {
-    test.each(loaded.filter(([, plan]) => plan?.progress))('%s', (_file, plan) => {
+    test.each(declaring)('%s', (_file, plan) => {
         const v = viewOf(plan, world().levels({}, 40));
         const [none, started] = (['none', 'started'] as const).map(tab => plan.progress!({ ...v, quest: () => tab }));
         expect(['string', 'number']).toContain(typeof none);

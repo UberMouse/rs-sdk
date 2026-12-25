@@ -158,7 +158,7 @@ const clicks: Record<string, boolean> = {};
  * The loc a phase clicks is on the game's maps, by that name, with that option, on that tile, and near enough. `made`: names a
  * script puts there.
  */
-export function clickable(w: PaperWorld, params: Click, made: readonly string[] = []): void {
+function clickable(w: PaperWorld, params: Click, made: readonly string[] = []): void {
     const { target, name, option, tile, at } = params;
     if (target !== 'loc' || !name) return;
     const [x, z, level = 0] = w.at;
