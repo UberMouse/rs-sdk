@@ -108,6 +108,7 @@ const hitsHard: Also = (s, i) => {
 };
 /** Low on HP from the fight's end on. */
 const lowFrom: Also = (s, i) => ({ ...s, player: { ...s.player!, hp: i < ENDS ? 60 : 20 } });
+const lowSoon: Also = (s, i) => ({ ...s, player: { ...s.player!, hp: i < 1 ? 60 : 20 } });
 const noPoints =
     (from: number): Also =>
     (s, i) =>
@@ -179,6 +180,13 @@ const stand = (n: number) =>
             },
         ],
     });
+/** May not start in a fight. */
+const peaceful = defineTask({
+    name: 'peaceful',
+    description: 'test',
+    params: zod.object({}),
+    steps: [{ name: 'stand', when: () => true, run: () => ({ done: 'stood' }) }],
+});
 const once = (name: string) => (v: PlanView) => v.runs(name) === 0;
 const first = (prayers: string[], flicked = true, foe?: string) =>
     phase(combat, params(prayers, flicked, foe), {
@@ -334,6 +342,25 @@ describe('a fight that ends with something on the bot', () => {
         expect(PRAYERS.filter(p => isOn(r.driver.state(), p))).toEqual([]);
         expect(sent.some(c => c.tick >= ENDS && /swordfish/i.test(c.what))).toBe(true);
     });
+
+    test.each([
+        ['under attack', {}, 'under-attack'],
+        ['for its params', { of: 1 }, 'invalid-params'],
+    ])(
+        'a run refused at its start (%s) with none after it sees them off too, and eats when low',
+        async (_, p, code) => {
+            const sent: Sent[] = [];
+            const r = await simulate(peaceful, {
+                params: p,
+                timeline: fight({ on: [STRENGTH, REFLEXES], hot: true, also: lowSoon }),
+                react: server(sent, { drop: n => n === 1 }),
+                owedPrayers: [STRENGTH, REFLEXES].map(name => ({ name, at: 0, offs: 0 })),
+            });
+            expect(r.result.code).toBe(code);
+            expect(PRAYERS.filter(q => isOn(r.driver.state(), q))).toEqual([]);
+            expect(sent.some(c => /swordfish/i.test(c.what))).toBe(true);
+        },
+    );
 });
 
 describe('a protection prayer at the end of a fight', () => {
