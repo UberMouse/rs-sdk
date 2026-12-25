@@ -59,6 +59,11 @@ const refusing = (code: number | null) => ({
         throw new LoginRefused('the server said no', code);
     },
 });
+/** `name` logs in at `from`, and the start of its client takes `ms`. */
+const logsIn = async (f: LoginFiles, name: string, from: number, ms: number, meanwhile = () => {}) => {
+    const b = bot(name, f, { start: async () => (meanwhile(), void (b.seen.now += ms)) }, from);
+    expect(await b.logIn()).toBeNull();
+};
 /** Holds the file's lock, as another process would. */
 function locked(f: LoginFiles): { [Symbol.dispose](): void } {
     mkdirSync(dirname(f.path), { recursive: true });
@@ -315,6 +320,44 @@ describe('a login of a client whose line broke', () => {
         const knocks = Array.from({ length: 8 }, (_, i) => i * 1_000);
         expect(turnWait([], 8_000, knocks)).toBe(64_000);
         expect(turnWait([], 8_000, knocks.slice(1))).toBe(0);
+    });
+
+    describe('one login of a supervisor', () => {
+        test('counts once by device: a line cut soon after it is taken up at once, and one more waits', async () => {
+            for (const name of ['UberBot1', 'other']) {
+                const f = files();
+                await logsIn(f, name, LATE, 3_000);
+                expect(mayLogInQuickly(f, name, LATE + 14_000)).toBe(true);
+                expect(mayLogInQuickly(f, 'UberBot2', LATE + 15_000)).toBe(false);
+            }
+        });
+
+        test('counts from its start to its end: the server got it anywhere between', async () => {
+            const f = files();
+            endTry(f, 'UberBot3', null, LATE - 5_000);
+            // while it runs, longer than any pause
+            await logsIn(f, 'other', LATE, 45_000, () =>
+                expect(mayLogInQuickly(f, 'UberBot2', LATE + 40_000)).toBe(false),
+            );
+            // within 15 s of the one before it and of now, if it was sent at the start or at the end
+            expect(mayLogInQuickly(f, 'UberBot2', LATE + 46_000)).toBe(false);
+        });
+
+        test('counts twice by address: its client asks a second time after login code 6', async () => {
+            const f = files();
+            await logsIn(f, 'other', LATE, 3_000);
+            const knocks = Array.from({ length: 15 }, (_, i) => mayKnock(f, 'other', LATE + 4_000 + i));
+            expect(knocks.filter(Boolean)).toHaveLength(13);
+        });
+
+        test('counts twice where an older build has written since, which keeps only the two times', async () => {
+            const f = files();
+            await logsIn(f, 'other', LATE, 3_000);
+            const { logins } = onFile(f);
+            expect(logins).toHaveLength(2);
+            writeFileSync(f.path, JSON.stringify({ logins }));
+            expect(mayLogInQuickly(f, 'UberBot1', LATE + 14_000)).toBe(false);
+        });
     });
 
     test('is not made a fourth time in ten minutes by one bot', () => {

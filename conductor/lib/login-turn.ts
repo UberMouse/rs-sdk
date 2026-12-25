@@ -60,8 +60,16 @@ export interface Try {
     /** The gateway of that bot, which can say that it got in. */
     gateway: string;
 }
+/** A login a supervisor makes: the server gets it somewhere between the two, or in START_MOST_MS while no end is written. */
+interface Start {
+    at: number;
+    end?: number;
+}
 interface LoginFile {
+    /** A supervisor's stands here twice, with its start and its end, as every build has written it. */
     logins: number[];
+    /** Which two of `logins` are one. An older build drops this: they count as two then. */
+    starts?: Start[];
     /** The connections a client made ready for a login that may never follow: the server counts each by address. */
     knocks?: number[];
     /** The logins that clients made by themselves. */
@@ -97,6 +105,7 @@ function read({ path, old }: LoginFiles): LoginFile {
     const hold = now.hold ?? before.hold;
     return {
         logins,
+        ...(now.starts && { starts: now.starts }),
         ...(now.knocks && { knocks: now.knocks }),
         ...(now.quick && { quick: now.quick }),
         ...(now.allowed !== undefined && { allowed: now.allowed }),
@@ -120,6 +129,18 @@ const change = <T>(files: LoginFiles, waitMs: number, edit: (file: LoginFile) =>
     });
 const note = (file: LoginFile, now: number) => {
     file.logins = [...file.logins.filter(at => now - at < KEPT_MS), now].toSorted((a, b) => a - b);
+};
+
+/** A supervisor's login begins, and is on file twice as one: here and at `noteEnd`. */
+const noteStart = (file: LoginFile, now: number) => {
+    note(file, now);
+    file.starts = [...(file.starts ?? []).filter(s => now - s.at < KEPT_MS), { at: now }];
+};
+/** The pause goes from its end: a slow start can take a minute. */
+const noteEnd = (file: LoginFile, at: number | undefined, now: number) => {
+    note(file, now);
+    const start = file.starts?.find(s => s.at === at && s.end === undefined);
+    if (start) start.end = now;
 };
 
 const holdFor = (file: LoginFile, bot: string, code: number | null, now: number) => {
@@ -155,6 +176,8 @@ const QUICK_BY_ADDRESS = 15;
 const ADDRESS_CLEARS_MS = 65_000;
 const QUICK_BY_DEVICE = 2;
 const DEVICE_CLEARS_MS = 20_000;
+/** A start that takes longer is given up (tools/lib/client.ts, 60 s). */
+const START_MOST_MS = 65_000;
 /** A time on file later than now by less than this is of a clock since set back, and counts as now. */
 const SET_BACK_MS = 10 * 60_000;
 /** The quick logins of one bot, whatever process made them. */
@@ -164,13 +187,35 @@ export const QUICK_WINDOW_MS = 10 * 60_000;
 /** Whether nothing on file says that the server has had enough of us, or may have: a try without an end holds like a refusal. */
 const free = (file: LoginFile, bot: string): boolean => !file.hold && (!file.trying || file.trying.bot === bot);
 
-/** `inACount` for a quick login. */
-const counted = (all: readonly number[], now: number, clearsMs: number): number =>
+const setBack = (at: number, now: number): number => (at > now && at - now < SET_BACK_MS ? now : at);
+/** `inACount` by address for a quick login. A supervisor's counts twice: its client asks a second time where the server has new files. */
+const byAddress = (all: readonly number[], now: number): number =>
     inACount(
-        all.map(at => (at > now && at - now < SET_BACK_MS ? now : at)),
+        all.map(at => setBack(at, now)),
         now,
-        clearsMs,
+        ADDRESS_CLEARS_MS,
     );
+/** The same by device, which has one login of a supervisor's once: a pause before it goes to its start, and one after it from its end. */
+function byDevice(file: LoginFile, now: number): number {
+    const starts = file.starts ?? [];
+    const single = [...file.logins];
+    for (const at of starts.flatMap(s => [s.at, s.end])) {
+        const i = at === undefined ? -1 : single.indexOf(at);
+        if (i >= 0) single.splice(i, 1);
+    }
+    const all = [
+        ...single.map(at => ({ at, end: at })),
+        ...starts.map(s => ({ at: s.at, end: s.end ?? Math.min(now, s.at + START_MOST_MS) })),
+    ].map(l => ({ at: setBack(l.at, now), end: setBack(l.end, now) }));
+    let count = 0;
+    let from = now;
+    for (const l of all.filter(x => x.end <= now).toSorted((a, b) => b.end - a.end)) {
+        if (from - l.end >= DEVICE_CLEARS_MS) break;
+        count++;
+        from = Math.min(from, l.at);
+    }
+    return count;
+}
 
 /** Looks and writes under one lock. Where the file is not to be had an UberBot waits for its turn, and any other bot goes on. */
 const quickly = (files: LoginFiles, bot: string, edit: (file: LoginFile) => boolean): boolean => {
@@ -185,8 +230,7 @@ export const mayKnock = (files: LoginFiles, bot: string, when: Now): boolean =>
     quickly(files, bot, file => {
         const now = timeOf(when);
         const knocks = (file.knocks ?? []).filter(at => now - at < KEPT_MS);
-        if (!free(file, bot) || counted([...file.logins, ...knocks], now, ADDRESS_CLEARS_MS) >= QUICK_BY_ADDRESS)
-            return false;
+        if (!free(file, bot) || byAddress([...file.logins, ...knocks], now) >= QUICK_BY_ADDRESS) return false;
         file.knocks = [...knocks, now];
         return true;
     });
@@ -197,7 +241,7 @@ export const mayLogInQuickly = (files: LoginFiles, bot: string, when: Now): bool
         const quick = (file.quick ?? []).filter(q => now - q.at < QUICK_WINDOW_MS);
         if (!free(file, bot) || quick.filter(q => q.bot === bot).length >= QUICK_LOGINS) return false;
         // the count by address was asked at its knock
-        if (counted(file.logins, now, DEVICE_CLEARS_MS) >= QUICK_BY_DEVICE) return false;
+        if (byDevice(file, now) >= QUICK_BY_DEVICE) return false;
         file.quick = [...quick, { bot, at: now }];
         note(file, now);
         return true;
@@ -223,16 +267,16 @@ export const takeTurn = (files: LoginFiles, bot: string, gateway: string, when: 
         const waitMs = turnWait(file.logins, now, file.knocks);
         if (waitMs > 0) return { waitMs };
         file.trying = { bot, at: now, gateway };
-        note(file, now);
+        noteStart(file, now);
         return { go: true };
     });
 /** The try of `bot` has ended, with a refusal for all of them where `code` is one. */
 export const endTry = (files: LoginFiles, bot: string, code: number | null, when: Now): void =>
     change(files, LOCK_WAIT_MS, file => {
         const now = timeOf(when);
-        if (file.trying?.bot === bot) delete file.trying;
-        // the count and the pause go from its end: a slow start can take a minute
-        note(file, now);
+        const its = file.trying?.bot === bot ? file.trying : undefined;
+        if (its) delete file.trying;
+        noteEnd(file, its?.at, now);
         holdFor(file, bot, code, now);
     });
 
@@ -383,11 +427,14 @@ async function waitForTurn(d: LoginDeps): Promise<void> {
 const said = new Set<string>();
 /** An ordinary bot: it logs in now, and the UberBots hear of it where that can be written. */
 async function logInNoted(d: LoginDeps): Promise<void> {
+    let startedAt: number | undefined;
     const tell = (code: number | null) => {
         try {
             change(d.files, MOMENT_MS, file => {
-                note(file, d.now());
-                holdFor(file, d.bot, code, d.now());
+                const now = d.now();
+                if (startedAt === undefined) noteStart(file, (startedAt = now));
+                else noteEnd(file, startedAt, now);
+                holdFor(file, d.bot, code, now);
             });
             if (code !== null && HOLD_CODES.includes(code)) d.log(`login code ${code}: ${ALLOW}`);
         } catch (e) {
