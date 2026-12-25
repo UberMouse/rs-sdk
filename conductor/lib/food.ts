@@ -82,14 +82,19 @@ export const foodOf = (minHeal = 0): Intent => ({
 });
 /** The same, the least of it first: for where a strong one would be wasted. */
 export const leastFood = (minHeal = 0): Intent => ({ ...foodOf(minHeal), by: { low: 'fills' } });
-/** What an ordinary leg packs: a Swordfish's bite at the least, and Sharks only when nothing less will do. */
-export const PLAIN_FOOD = leastFood(14);
+/**
+ * What an ordinary leg packs: Swordfish, Sharks only when those are out, and with neither what heals less, the most of it
+ * first. Not Trout, which Death Plateau takes. What fills a bank for the quests counts the same fish (`PLAIN_FOODS`).
+ */
+export const PLAIN_FOOD: Intent = { ...foodOf(9), by: { low: 'fills', from: 14 } };
 /** The names `foodOf(minHeal)` means, in its order. */
 export const fishHealing = (minHeal = 0): string[] =>
     [...gameFoods().values()]
         .filter(f => f.heals >= LEAST_HEAL && f.sure >= minHeal)
         .toSorted((a, b) => b.fills - a.fills)
         .map(f => f.name);
+/** The names of PLAIN_FOOD. */
+export const PLAIN_FOODS: readonly string[] = fishHealing(9);
 /** Every food counted and packed, and the food fights eat. */
 export const FOODS: readonly string[] = fishHealing();
 /** The fish the account catches and keeps, strongest bite first (food.test.ts checks the order against `foodHeal`). */

@@ -189,7 +189,7 @@ describe('elemental-workshop: the key is cut with the wielded scimitar', () => {
 
 describe('elemental-workshop: kit', () => {
     test('fetches a pickaxe and sharks from the bank', () => {
-        expect((plan.kit ?? []).map(needLabel)).toEqual(['pickaxe', 'food (heals 7 or more, sure 14 or more)']);
+        expect((plan.kit ?? []).map(needLabel)).toEqual(['pickaxe', 'food (heals 7 or more, sure 9 or more)']);
     });
 });
 
